@@ -3,12 +3,8 @@
   <p>PHÒNG KHÁM ĐA KHOA TRỰC TUYẾN</p>
 </div>
 
----
-
 # ĐỀ TÀI 10: PHÒNG KHÁM ĐA KHOA TRỰC TUYẾN 
 Xây dựng một hệ thống giúp quản lý hoạt động của phòng khám đa khoa, hỗ trợ bệnh nhân đăng ký khám bệnh trực tuyến, đặt lịch hẹn với bác sĩ, lưu trữ hồ sơ bệnh án điện tử, quản lý thuốc và kho dược phẩm, cũng như thanh toán chi phí khám chữa bệnh trực tuyến. Ngoài ra, hệ thống còn cung cấp báo cáo thống kê về số lượng bệnh nhân, dịch vụ được sử dụng, doanh thu và tình hình sức khỏe cộng đồng.
-
----
 
 ## Đối với bệnh nhân:
 - Đăng ký tài khoản và quản lý hồ sơ cá nhân.
