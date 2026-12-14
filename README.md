@@ -1,6 +1,5 @@
 <div align="center">
   <h1>iTech Clinic</h1>
-  <p>PHÒNG KHÁM ĐA KHOA TRỰC TUYẾN</p>
 </div>
 
 # ĐỀ TÀI 10: PHÒNG KHÁM ĐA KHOA TRỰC TUYẾN 
