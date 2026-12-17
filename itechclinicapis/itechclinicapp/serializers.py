@@ -93,4 +93,5 @@ class UserSerializer(SimpleUserSerializer):
         user = User(**validated_data)
         user.set_password(user.password)
         user.save()
+        user.refresh_from_db()
         return user
