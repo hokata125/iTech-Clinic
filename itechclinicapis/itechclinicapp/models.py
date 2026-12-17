@@ -26,7 +26,7 @@ class User(AbstractUser):
         max_length=20, choices=UserRole.choices, default=UserRole.PATIENT
     )
     phone = models.CharField(max_length=10, null=False, unique=True)
-    avatar = CloudinaryField(default="a4uvsgmyp7sn10hurnjf.jpg")
+    avatar = CloudinaryField(null=False, default="a4uvsgmyp7sn10hurnjf.jpg")
     address = models.TextField(null=False)
     gender = models.CharField(max_length=10, choices=Gender.choices, null=False)
     dob = models.DateField(null=False)
