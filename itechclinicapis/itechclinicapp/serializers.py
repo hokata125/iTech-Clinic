@@ -60,6 +60,12 @@ class SimpleUserSerializer(ModelSerializer):
                 raise serializers.ValidationError({field: "Dữ liệu không hợp lệ"})
         return attrs
 
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        if instance.avatar:
+            data["avatar"] = instance.avatar.url
+        return data
+
 
 class UserSerializer(SimpleUserSerializer):
     class Meta:
@@ -82,12 +88,6 @@ class UserSerializer(SimpleUserSerializer):
         if nh3.is_html(value):
             raise serializers.ValidationError("Username không hợp lệ!")
         return value
-
-    def to_representation(self, instance):
-        data = super().to_representation(instance)
-        if instance.avatar:
-            data["avatar"] = instance.avatar.url
-        return data
 
     def create(self, validated_data):
         user = User(**validated_data)
