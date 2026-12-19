@@ -54,7 +54,7 @@ class SimpleUserSerializer(ModelSerializer):
         return value
 
     def validate(self, attrs):
-        input_fields = ["first_name", "last_name", "address"]
+        input_fields = ["first_name", "last_name", "address", "phone"]
         for field in input_fields:
             if field in attrs and nh3.is_html(attrs[field]):
                 raise serializers.ValidationError({field: "Dữ liệu không hợp lệ"})
