@@ -5,7 +5,7 @@ from datetime import date
 from PIL import Image
 from rest_framework import serializers
 from rest_framework.serializers import ModelSerializer
-from .models import User
+from .models import Appointment, DoctorSchedule, User
 
 
 class SimpleUserSerializer(ModelSerializer):
@@ -95,3 +95,26 @@ class UserSerializer(SimpleUserSerializer):
         user.save()
         user.refresh_from_db()
         return user
+
+
+class DoctorScheduleSerializer(ModelSerializer):
+    class Meta:
+        model = DoctorSchedule
+        fields = ["id", "start_time", "hours", "duration"]
+        read_only_fields = fields
+
+
+class DoctorAppointmentSerializer(ModelSerializer):
+    class Meta:
+        model = Appointment
+        fields = [
+            "id", "user", "status", "start", "reason",
+            "symptoms", "diagnosis",
+        ]
+        read_only_fields = fields
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        data["patient_first_name"] = instance.user.first_name
+        data["patient_last_name"] = instance.user.last_name
+        return data
