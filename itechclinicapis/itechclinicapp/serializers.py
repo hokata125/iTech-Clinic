@@ -105,13 +105,16 @@ class DoctorScheduleSerializer(ModelSerializer):
 
 
 class DoctorAppointmentSerializer(ModelSerializer):
-    patient_first_name = serializers.CharField(source="user.first_name", read_only=True)
-    patient_last_name = serializers.CharField(source="user.last_name", read_only=True)
-
     class Meta:
         model = Appointment
         fields = [
-            "id", "user", "patient_first_name", "patient_last_name", "status", "start", "reason",
+            "id", "user", "status", "start", "reason",
             "symptoms", "diagnosis",
         ]
         read_only_fields = fields
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        data["patient_first_name"] = instance.user.first_name
+        data["patient_last_name"] = instance.user.last_name
+        return data
