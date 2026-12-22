@@ -1,4 +1,3 @@
-from django.db.models import Q
 from rest_framework import parsers, viewsets, generics, status
 from rest_framework.decorators import action
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -12,7 +11,7 @@ from .perms import IsDoctor
 
 class UserViewSet(viewsets.ViewSet, generics.CreateAPIView):
     queryset = User.objects.filter(is_active=True)
-    serializer_class = serializers.UserSerializer
+    serializer_class = serializers.PatientRegisterSerializer
     parser_classes = [parsers.JSONParser, parsers.MultiPartParser]
     permission_classes = [AllowAny]
 
@@ -67,9 +66,11 @@ class DoctorAppointmentViewSet(viewsets.ViewSet, generics.ListAPIView):
         )
 
 
-
 class AppointmentViewSet(
-    viewsets.ViewSet, generics.ListAPIView, generics.RetrieveAPIView, generics.CreateAPIView
+    viewsets.ViewSet,
+    generics.ListAPIView,
+    generics.RetrieveAPIView,
+    generics.CreateAPIView,
 ):
     pagination_class = paginators.AppointmentPaginator
     permission_classes = [IsAuthenticated]
@@ -97,5 +98,8 @@ class AppointmentViewSet(
             return serializers.AppointmentDetailSerializer
         return serializers.AppointmentSerializer
 
-    def create(self):
-        pass
+    def create(self, request):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        serializer.save(user=request.user)
+        return Response(serializer.data, status=status.HTTP_201_CREATED)

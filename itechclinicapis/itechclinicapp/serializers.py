@@ -1,7 +1,8 @@
 import re
 import nh3
+from django.db import transaction
 from django.utils import timezone
-from datetime import date
+from datetime import date, timedelta
 from PIL import Image
 from rest_framework import serializers
 from rest_framework.serializers import ModelSerializer
@@ -16,6 +17,7 @@ from .models import (
     Prescription,
     TestResult,
     DoctorSchedule,
+    Patient,
 )
 
 
@@ -108,6 +110,54 @@ class UserSerializer(SimpleUserSerializer):
         user.set_password(user.password)
         user.save()
         user.refresh_from_db()
+        return user
+
+
+class PatientSerializer(ModelSerializer):
+    class Meta:
+        model = Patient
+        fields = ["weight", "height", "chronic_diseases", "allergies"]
+
+    def validate_weight(self, value):
+        if not value:
+            raise serializers.ValidationError(
+                {"error_msg": "Cân nặng không được để trống"}
+            )
+        if not 1 < value <= 500:
+            raise serializers.ValidationError({"error_msg": "Cân nặng không phù hợp"})
+        return value
+
+    def validate_height(self, value):
+        if not value:
+            raise serializers.ValidationError(
+                {"error_msg": "Chiều cao không được để trống"}
+            )
+        if not 50 < value <= 300:
+            raise serializers.ValidationError({"error_msg": "Chiều cao không phù hợp"})
+        return value
+
+    def validate(self, attrs):
+        for field in ["allergies", "chronic_diseases"]:
+            if attrs.get(field) and nh3.is_html(attrs[field]):
+                raise serializers.ValidationError({field: "Dữ liệu không hợp lệ"})
+        return attrs
+
+
+class PatientRegisterSerializer(UserSerializer):
+    patient = PatientSerializer()
+
+    class Meta(UserSerializer.Meta):
+        fields = UserSerializer.Meta.fields + ["patient"]
+
+    @transaction.atomic
+    def create(self, validated_data):
+        # Lấy dữ liệu patient ra và xóa khỏi validated_data để create obj User trước
+        patient = validated_data.pop("patient")
+        user = super().create(validated_data)
+        Patient.objects.create(
+            user=user,
+            **patient,
+        )
         return user
 
 
@@ -209,7 +259,7 @@ class DiseaseSerializer(ModelSerializer):
 
 
 class AppointmentSerializer(ModelSerializer):
-    doctor = BriefDoctorSerializer(read_only=True)
+    doctor_info = BriefDoctorSerializer(source="doctor", read_only=True)
     diagnosis = DiseaseSerializer(read_only=True)
 
     class Meta:
@@ -221,16 +271,17 @@ class AppointmentSerializer(ModelSerializer):
             "reason",
             "user",
             "doctor",
+            "doctor_info",
             "symptoms",
             "diagnosis",
         ]
         extra_kwargs = {
             "id": {"read_only": True},
             "user": {"read_only": True},
-            "start": {"read_only": True},
             "status": {"read_only": True},
             "symptoms": {"read_only": True},
             "diagnosis": {"read_only": True},
+            "doctor": {"write_only": True},
         }
 
     def to_representation(self, instance):
@@ -244,11 +295,71 @@ class AppointmentSerializer(ModelSerializer):
             data["diagnosis"] = None
         return data
 
+    def validate(self, attrs):
+        start = attrs["start"]
+        if start <= timezone.now():
+            raise serializers.ValidationError({"error_msg": "Giờ khám không phù hợp"})
+
+        schedule = (
+            DoctorSchedule.objects.filter(
+                active=True, doctor=attrs["doctor"], start_time__lte=start
+            )
+            .order_by("-start_time")
+            .first()
+        )
+        if not schedule:
+            raise serializers.ValidationError(
+                {"error_msg": "Bác sĩ không làm việc vào ca này"}
+            )
+        duration = timedelta(minutes=schedule.duration)
+        schedule_end = schedule.start_time + timedelta(hours=schedule.hours)
+        if start + duration > schedule_end:
+            raise serializers.ValidationError(
+                {"error_msg": "Bác sĩ không làm việc vào ca này"}
+            )
+        self.duration = schedule.duration
+
+        input_fields = ["reason", "symptoms"]
+        for field in input_fields:
+            if field in attrs and isinstance(attrs.get(field), str):
+                if nh3.is_html(attrs.get(field)):
+                    raise serializers.ValidationError(
+                        {"error_msg": "Dữ liệu không hợp lệ"}
+                    )
+        return attrs
+
+    @transaction.atomic
+    def create(self, validated_data):
+        start = validated_data["start"]
+        duration = getattr(self, "duration", 15)
+        doctor = Doctor.objects.select_for_update().get(pk=validated_data["doctor"].pk)
+        existed_appointment = Appointment.objects.filter(
+            active=True,
+            doctor=doctor,
+            status__in=[
+                Appointment.AppointmentStatus.SCHEDULED,
+                Appointment.AppointmentStatus.PENDING,
+            ],
+            start__lt=start + timedelta(minutes=duration),
+            start__gt=start - timedelta(minutes=duration),
+        ).exists()
+        if existed_appointment:
+            raise serializers.ValidationError(
+                {"error_msg": "Đã bị trùng với lịch khám khác"}
+            )
+        return super().create(validated_data)
+
 
 class TestResultSerializer(ModelSerializer):
     class Meta:
         model = TestResult
-        fields = ["id", "result_data", "conclusion", "tested_by", "created_at"]
+        fields = [
+            "id",
+            "result_data",
+            "conclusion",
+            "tested_by",
+            "created_at",
+        ]
 
     def to_representation(self, instance):
         data = super().to_representation(instance)

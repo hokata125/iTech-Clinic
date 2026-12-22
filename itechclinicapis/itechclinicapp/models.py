@@ -102,7 +102,7 @@ class Appointment(BaseModel):
     reason = models.TextField(null=True, blank=True)
     symptoms = models.TextField(null=True, blank=True)
     diagnosis = models.ForeignKey(Disease, on_delete=models.PROTECT, default=1)
-    # Luồng: patient đặt appointment -> doctor tạo appointmentservice dựa vào appointment -> doctor sửa diagnosis dựa vào result ở appointmentservice
+    # Luồng: patient đặt appointment -> doctor tạo appointmentservice dựa vào appointment -> tạo test result dựa vào appointment service -> doctor sửa diagnosis dựa vào result ở appointmentservice
 
 
 class Prescription(BaseModel):
