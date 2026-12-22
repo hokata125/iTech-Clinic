@@ -5,7 +5,7 @@ from datetime import date
 from PIL import Image
 from rest_framework import serializers
 from rest_framework.serializers import ModelSerializer
-from .models import User, AppointmentService, Service, Appointment, Disease, Doctor, Specialty, PrescriptionDetail, \
+from .models import User, AppointmentService, Service, Appointment, Disease, Doctor, Specialty, \
     Prescription, TestResult, DoctorSchedule
 
 
@@ -230,21 +230,11 @@ class AppointmentServiceSerializer(ModelSerializer):
         data['service'] = {'id': instance.service_id, 'name': instance.service.name}
         return data
 
-class PrescriptionDetailSerializer(ModelSerializer):
-    class Meta:
-        model = PrescriptionDetail
-        fields = ['id', 'medicine', 'quantity', 'dose', 'frequency', 'duration_day', 'unit_price', 'note']
-
-    def to_representation(self, instance):
-        data = super().to_representation(instance)
-        data['medicine'] = {'id': instance.medicine_id, 'name': instance.medicine.name, 'unit': instance.medicine.unit}
-        return data
 
 class PrescriptionSerializer(ModelSerializer):
-    details = PrescriptionDetailSerializer(many=True, read_only=True)
     class Meta:
         model = Prescription
-        fields = ['id', 'status', 'created_at', 'details']
+        fields = ['id', 'status', 'created_at']
 
 
 class AppointmentDetailSerializer(AppointmentSerializer):
