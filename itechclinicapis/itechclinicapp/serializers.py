@@ -204,20 +204,14 @@ class SpecialtySerializer(ModelSerializer):
 class DoctorSerializer(ModelSerializer):
     class Meta:
         model = Doctor
-        fields = ["user_id", "background", "specialty"]
+        fields = ["background", "specialty"]
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
-        data["id"] = instance.user_id
-        data["first_name"] = instance.user.first_name
-        data["last_name"] = instance.user.last_name
-        data["email"] = instance.user.email
         data["specialty"] = {
             "id": instance.specialty.pk,
             "name": instance.specialty.name,
         }
-        if instance.user.avatar:
-            data["avatar"] = instance.user.avatar.url
         return data
 
 
