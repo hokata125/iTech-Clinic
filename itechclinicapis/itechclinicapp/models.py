@@ -1,7 +1,6 @@
 from django.db import models
 from cloudinary.models import CloudinaryField
 from django.contrib.auth.models import AbstractUser
-from django.utils.translation import gettext_lazy as _
 
 
 class BaseModel(models.Model):
@@ -15,14 +14,13 @@ class BaseModel(models.Model):
 
 class User(AbstractUser):
     class UserRole(models.TextChoices):
-        DOCTOR = "DOCTOR", 'Bác sĩ'
-        PATIENT = "PATIENT", 'Bệnh nhân'
-        ADMIN = "ADMIN", 'Quản trị viên'
+        DOCTOR = "DOCTOR", "Bác sĩ"
+        PATIENT = "PATIENT", "Bệnh nhân"
+        ADMIN = "ADMIN", "Quản trị viên"
 
     class Gender(models.TextChoices):
-        MALE = "MALE", 'Nam'
-        FEMALE = "FEMALE", 'Nữ'
-
+        MALE = "MALE", "Nam"
+        FEMALE = "FEMALE", "Nữ"
 
     role = models.CharField(
         max_length=20, choices=UserRole.choices, default=UserRole.PATIENT
@@ -111,7 +109,7 @@ class Appointment(BaseModel):
     reason = models.TextField(null=True, blank=True)
     symptoms = models.TextField(null=True, blank=True)
     diagnosis = models.ForeignKey(Disease, on_delete=models.PROTECT, default=1)
-    # Luồng: patient đặt appointment -> doctor tạo appointmentservice dựa vào appointment -> doctor sửa diagnosis dựa vào result ở appointmentservice
+    # Luồng: patient đặt appointment -> doctor tạo appointmentservice dựa vào appointment -> tạo test result dựa vào appointment service -> doctor sửa diagnosis dựa vào result ở appointmentservice
 
 
 class Prescription(BaseModel):
@@ -177,7 +175,7 @@ class AppointmentService(BaseModel):
     service = models.ForeignKey(Service, on_delete=models.PROTECT)
     quantity = models.IntegerField()
     unit_price = models.DecimalField(max_digits=10, decimal_places=2)
-    result = models.TextField(null=True, blank=True)
+
 
 class TestResult(BaseModel):
     class ResultType(models.TextChoices):
