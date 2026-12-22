@@ -31,9 +31,18 @@ class UserViewSet(viewsets.ViewSet, generics.CreateAPIView):
             user = serializer.save()
             return Response(serializer.data, status=status.HTTP_200_OK)
 
-        return Response(
-            serializers.UserSerializer(user).data, status=status.HTTP_200_OK
-        )
+        data = serializers.UserSerializer(user).data
+        if user.role == User.UserRole.PATIENT:
+            patient = getattr(user, "patient", None)
+            data["patient"] = (
+                serializers.PatientSerializer(patient).data if patient else None
+            )
+        elif user.role == User.UserRole.DOCTOR:
+            doctor = getattr(user, "doctor", None)
+            data["doctor"] = (
+                serializers.DoctorSerializer(doctor).data if doctor else None
+            )
+        return Response(data, status=status.HTTP_200_OK)
 
 
 class DoctorScheduleViewSet(viewsets.ViewSet, generics.ListAPIView):
