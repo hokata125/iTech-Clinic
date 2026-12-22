@@ -143,22 +143,14 @@ class PatientSerializer(ModelSerializer):
         return attrs
 
 
-class PatientRegisterSerializer(UserSerializer):
+class UpdatePatientSerializer(SimpleUserSerializer):
     patient = PatientSerializer()
 
     class Meta(UserSerializer.Meta):
         fields = UserSerializer.Meta.fields + ["patient"]
 
-    @transaction.atomic
-    def create(self, validated_data):
-        # Lấy dữ liệu patient ra và xóa khỏi validated_data để create obj User trước
-        patient = validated_data.pop("patient")
-        user = super().create(validated_data)
-        Patient.objects.create(
-            user=user,
-            **patient,
-        )
-        return user
+    def update(self, instance, validated_data):
+        pass
 
 
 class DoctorScheduleSerializer(ModelSerializer):

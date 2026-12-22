@@ -11,7 +11,7 @@ from .perms import IsDoctor
 
 class UserViewSet(viewsets.ViewSet, generics.CreateAPIView):
     queryset = User.objects.filter(is_active=True)
-    serializer_class = serializers.PatientRegisterSerializer
+    serializer_class = serializers.UserSerializer
     parser_classes = [parsers.JSONParser, parsers.MultiPartParser]
     permission_classes = [AllowAny]
 
