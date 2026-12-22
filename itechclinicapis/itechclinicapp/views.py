@@ -1,4 +1,3 @@
-from django.db.models import Q
 from rest_framework import parsers, viewsets, generics, status
 from rest_framework.decorators import action
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -67,25 +66,22 @@ class DoctorAppointmentViewSet(viewsets.ViewSet, generics.ListAPIView):
         )
 
 
-class AppointmentViewSet(viewsets.ViewSet, generics.ListAPIView, generics.RetrieveAPIView):
+class AppointmentViewSet(
+    viewsets.ViewSet, generics.ListAPIView, generics.RetrieveAPIView
+):
     pagination_class = paginators.AppointmentPaginator
     permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
-        user = self.request.user
-        query = Appointment.objects.filter(active=True).select_related(
-            'user', 'doctor__user', 'doctor__specialty', 'diagnosis'
-        )
-        if user.role == User.UserRole.DOCTOR:
-            query = query.filter(Q(user=user)|Q(doctor__user=user))
-        else:
-            query = query.filter(user=user)
+        query = Appointment.objects.filter(
+            active=True, user=self.request.user
+        ).select_related("user", "doctor__user", "doctor__specialty", "diagnosis")
 
-        if self.action == 'retrieve':
+        if self.action == "retrieve":
             return query.prefetch_related(
-                'services__service',
-                'services__test_result__tested_by__user',
-                'prescription_set__details__medicine'
+                "services__service",
+                "services__test_result__tested_by__user",
+                "prescription_set__details__medicine",
             )
 
         status_param = self.request.query_params.get("status")
@@ -95,6 +91,6 @@ class AppointmentViewSet(viewsets.ViewSet, generics.ListAPIView, generics.Retrie
         return query.order_by("-start")
 
     def get_serializer_class(self):
-        if self.action == 'retrieve':
+        if self.action == "retrieve":
             return serializers.AppointmentDetailSerializer
-        return  serializers.AppointmentSerializer
+        return serializers.AppointmentSerializer
