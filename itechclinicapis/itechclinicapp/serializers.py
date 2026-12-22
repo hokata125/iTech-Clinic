@@ -5,7 +5,8 @@ from datetime import date
 from PIL import Image
 from rest_framework import serializers
 from rest_framework.serializers import ModelSerializer
-from .models import User
+from .models import User, AppointmentService, Service, Appointment, Disease, Doctor, Specialty, PrescriptionDetail, \
+    Prescription, TestResult
 
 
 class SimpleUserSerializer(ModelSerializer):
@@ -23,6 +24,9 @@ class SimpleUserSerializer(ModelSerializer):
             "avatar",
             "role",
         ]
+        extra_kwargs = {
+            "role": {"read_only": True},
+        }
 
     def validate_phone(self, value):
         if not re.fullmatch(r"0[0-9]{9}", value):
@@ -60,6 +64,12 @@ class SimpleUserSerializer(ModelSerializer):
                 raise serializers.ValidationError({field: "Dữ liệu không hợp lệ"})
         return attrs
 
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        if instance.avatar:
+            data["avatar"] = instance.avatar.url
+        return data
+
 
 class UserSerializer(SimpleUserSerializer):
     class Meta:
@@ -83,14 +93,156 @@ class UserSerializer(SimpleUserSerializer):
             raise serializers.ValidationError("Username không hợp lệ!")
         return value
 
-    def to_representation(self, instance):
-        data = super().to_representation(instance)
-        if instance.avatar:
-            data["avatar"] = instance.avatar.url
-        return data
-
     def create(self, validated_data):
         user = User(**validated_data)
         user.set_password(user.password)
         user.save()
+        user.refresh_from_db()
         return user
+
+
+class SpecialtySerializer(ModelSerializer):
+    class Meta:
+        model = Specialty
+        fields = ['id', 'name', 'description', 'image']
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        if instance.image:
+            data['image'] = instance.image.url
+        return data
+
+
+class DoctorSerializer(ModelSerializer):
+    class Meta:
+        model = Doctor
+        fields = ['user_id', 'background', 'specialty']
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        data['id'] = instance.user_id
+        data['first_name'] = instance.user.first_name
+        data['last_name'] = instance.user.last_name
+        data['email'] = instance.user.email
+        data['specialty'] = {'id': instance.specialty.pk, 'name': instance.specialty.name}
+        if instance.user.avatar:
+            data['avatar'] = instance.user.avatar.url
+        return data
+
+
+class BriefDoctorSerializer(ModelSerializer):
+    class Meta:
+        model = Doctor
+        fields = ['user', 'specialty']
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        data['user'] = {'id': instance.user_id, 'first_name': instance.user.first_name,
+                        'last_name': instance.user.last_name}
+        data["specialty"] = {
+            "id": instance.specialty_id,
+            "name": instance.specialty.name,
+        }
+        return data
+
+
+class ServiceSerializer(ModelSerializer):
+    class Meta:
+        model = Service
+        fields = '__all__'
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        if instance.image:
+            data["image"] = instance.image.url
+        return data
+
+
+class DiseaseSerializer(ModelSerializer):
+    class Meta:
+        model = Disease
+        fields = ['id', 'name']
+
+
+class AppointmentSerializer(ModelSerializer):
+    doctor = BriefDoctorSerializer(read_only=True)
+    diagnosis = DiseaseSerializer(read_only=True)
+
+    class Meta:
+        model = Appointment
+        fields = ['id', 'start', 'status', 'reason', 'user', 'doctor', 'diagnosis']
+        extra_kwargs = {
+            'user': {'read_only': True},
+        }
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        data['user'] = {'id': instance.user_id, 'first_name': instance.user.first_name,
+                        'last_name': instance.user.last_name}
+        if instance.status != Appointment.AppointmentStatus.COMPLETED:
+            data["diagnosis"] = None
+        return data
+
+
+class TestResultSerializer(ModelSerializer):
+    class Meta:
+        model = TestResult
+        fields = ['id', 'result_type', 'result_data', 'conclusion', 'tested_by', 'created_at']
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        doctor = instance.tested_by
+        data['tested_by'] = {'id': doctor.user_id, 'first_name': doctor.user.first_name,
+                             'last_name': doctor.user.last_name}
+        return data
+
+class AppointmentServiceSerializer(ModelSerializer):
+    test_result = TestResultSerializer(read_only=True, allow_null=True)
+    class Meta:
+        model = AppointmentService
+        fields = ['id', 'service', 'quantity', 'unit_price', 'result', 'test_result']
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        data['service'] = {'id': instance.service_id, 'name': instance.service.name}
+        return data
+
+class PrescriptionDetailSerializer(ModelSerializer):
+    class Meta:
+        model = PrescriptionDetail
+        fields = ['id', 'medicine', 'quantity', 'dose', 'frequency', 'duration_day', 'unit_price', 'note']
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        data['medicine'] = {'id': instance.medicine_id, 'name': instance.medicine.name, 'unit': instance.medicine.unit}
+        return data
+
+class PrescriptionSerializer(ModelSerializer):
+    details = PrescriptionDetailSerializer(many=True, read_only=True)
+    class Meta:
+        model = Prescription
+        fields = ['id', 'status', 'created_at', 'details']
+
+
+class AppointmentDetailSerializer(AppointmentSerializer):
+    services = AppointmentServiceSerializer(many=True, read_only=True)
+    prescriptions = PrescriptionSerializer(source='prescription_set', many=True, read_only=True)
+    class Meta(AppointmentSerializer.Meta):
+        fields = AppointmentSerializer.Meta.fields + ['symptoms', 'services', 'prescriptions']
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        if instance.status == Appointment.AppointmentStatus.COMPLETED:
+            return data
+        # Chưa khám xong: bác sĩ phụ trách vẫn xem được đầy đủ
+        request = self.context.get('request')
+        if request and instance.doctor_id == request.user.id:
+            data['diagnosis'] = DiseaseSerializer(instance.diagnosis).data
+            return data
+        # Chưa khám xong: ẩn thông tin có thể làm lộ chẩn đoán với bệnh nhân
+        data['prescriptions'] = []
+        for service in data['services']:
+            service['result'] = None
+            if service['test_result']:
+                service['test_result']['conclusion'] = None
+        return data

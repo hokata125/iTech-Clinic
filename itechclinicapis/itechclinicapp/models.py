@@ -26,7 +26,7 @@ class User(AbstractUser):
         max_length=20, choices=UserRole.choices, default=UserRole.PATIENT
     )
     phone = models.CharField(max_length=10, null=False, unique=True)
-    avatar = CloudinaryField(default="a4uvsgmyp7sn10hurnjf.jpg")
+    avatar = CloudinaryField(null=False, default="a4uvsgmyp7sn10hurnjf.jpg")
     address = models.TextField(null=False)
     gender = models.CharField(max_length=10, choices=Gender.choices, null=False)
     dob = models.DateField(null=False)
@@ -181,3 +181,23 @@ class AppointmentService(BaseModel):
     quantity = models.IntegerField()
     unit_price = models.DecimalField(max_digits=10, decimal_places=2)
     result = models.TextField(null=True, blank=True)
+
+class TestResult(BaseModel):
+    class ResultType(models.TextChoices):
+        BLOOD = "BLOOD"
+        URINE = "URINE"
+        XRAY = "XRAY"
+        ULTRASOUND = "ULTRASOUND"
+        OTHER = "OTHER"
+
+    appointment_service = models.OneToOneField(
+        AppointmentService, on_delete=models.PROTECT, related_name="test_result"
+    )
+    result_type = models.CharField(
+        max_length=20, choices=ResultType.choices, default=ResultType.OTHER
+    )
+    tested_by = models.ForeignKey(
+        Doctor, on_delete=models.PROTECT, related_name="test_results"
+    )
+    result_data = models.JSONField(null=True, blank=True)
+    conclusion = models.TextField(null=True, blank=True)
