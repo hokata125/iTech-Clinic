@@ -1,12 +1,24 @@
 import re
 import nh3
+from django.db import transaction
 from django.utils import timezone
-from datetime import date
+from datetime import date, timedelta
 from PIL import Image
 from rest_framework import serializers
 from rest_framework.serializers import ModelSerializer
-from .models import User, AppointmentService, Service, Appointment, Disease, Doctor, Specialty, \
-    Prescription, TestResult, DoctorSchedule
+from .models import (
+    User,
+    AppointmentService,
+    Service,
+    Appointment,
+    Disease,
+    Doctor,
+    Specialty,
+    Prescription,
+    TestResult,
+    DoctorSchedule,
+    Patient,
+)
 
 
 class SimpleUserSerializer(ModelSerializer):
@@ -101,6 +113,54 @@ class UserSerializer(SimpleUserSerializer):
         return user
 
 
+class PatientSerializer(ModelSerializer):
+    class Meta:
+        model = Patient
+        fields = ["weight", "height", "chronic_diseases", "allergies", "blood_type"]
+
+    def validate_weight(self, value):
+        if not value:
+            raise serializers.ValidationError(
+                {"error_msg": "Cân nặng không được để trống"}
+            )
+        if not 1 < value <= 500:
+            raise serializers.ValidationError({"error_msg": "Cân nặng không phù hợp"})
+        return value
+
+    def validate_height(self, value):
+        if not value:
+            raise serializers.ValidationError(
+                {"error_msg": "Chiều cao không được để trống"}
+            )
+        if not 50 < value <= 300:
+            raise serializers.ValidationError({"error_msg": "Chiều cao không phù hợp"})
+        return value
+
+    def validate(self, attrs):
+        for field in ["allergies", "chronic_diseases"]:
+            if attrs.get(field) and nh3.is_html(attrs[field]):
+                raise serializers.ValidationError({field: "Dữ liệu không hợp lệ"})
+        return attrs
+
+
+class PatientRegisterSerializer(UserSerializer):
+    patient = PatientSerializer()
+
+    class Meta(UserSerializer.Meta):
+        fields = UserSerializer.Meta.fields + ["patient"]
+
+    @transaction.atomic
+    def create(self, validated_data):
+        # Lấy dữ liệu patient ra và xóa khỏi validated_data để create obj User trước
+        patient = validated_data.pop("patient")
+        user = super().create(validated_data)
+        Patient.objects.create(
+            user=user,
+            **patient,
+        )
+        return user
+
+
 class DoctorScheduleSerializer(ModelSerializer):
     class Meta:
         model = DoctorSchedule
@@ -112,8 +172,13 @@ class DoctorAppointmentSerializer(ModelSerializer):
     class Meta:
         model = Appointment
         fields = [
-            "id", "user", "status", "start", "reason",
-            "symptoms", "diagnosis",
+            "id",
+            "user",
+            "status",
+            "start",
+            "reason",
+            "symptoms",
+            "diagnosis",
         ]
         read_only_fields = fields
 
@@ -127,41 +192,47 @@ class DoctorAppointmentSerializer(ModelSerializer):
 class SpecialtySerializer(ModelSerializer):
     class Meta:
         model = Specialty
-        fields = ['id', 'name', 'description', 'image']
+        fields = ["id", "name", "description", "image"]
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
         if instance.image:
-            data['image'] = instance.image.url
+            data["image"] = instance.image.url
         return data
 
 
 class DoctorSerializer(ModelSerializer):
     class Meta:
         model = Doctor
-        fields = ['user_id', 'background', 'specialty']
+        fields = ["user_id", "background", "specialty"]
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
-        data['id'] = instance.user_id
-        data['first_name'] = instance.user.first_name
-        data['last_name'] = instance.user.last_name
-        data['email'] = instance.user.email
-        data['specialty'] = {'id': instance.specialty.pk, 'name': instance.specialty.name}
+        data["id"] = instance.user_id
+        data["first_name"] = instance.user.first_name
+        data["last_name"] = instance.user.last_name
+        data["email"] = instance.user.email
+        data["specialty"] = {
+            "id": instance.specialty.pk,
+            "name": instance.specialty.name,
+        }
         if instance.user.avatar:
-            data['avatar'] = instance.user.avatar.url
+            data["avatar"] = instance.user.avatar.url
         return data
 
 
 class BriefDoctorSerializer(ModelSerializer):
     class Meta:
         model = Doctor
-        fields = ['user', 'specialty']
+        fields = ["user", "specialty"]
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
-        data['user'] = {'id': instance.user_id, 'first_name': instance.user.first_name,
-                        'last_name': instance.user.last_name}
+        data["user"] = {
+            "id": instance.user_id,
+            "first_name": instance.user.first_name,
+            "last_name": instance.user.last_name,
+        }
         data["specialty"] = {
             "id": instance.specialty_id,
             "name": instance.specialty.name,
@@ -172,7 +243,7 @@ class BriefDoctorSerializer(ModelSerializer):
 class ServiceSerializer(ModelSerializer):
     class Meta:
         model = Service
-        fields = '__all__'
+        fields = "__all__"
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
@@ -184,44 +255,121 @@ class ServiceSerializer(ModelSerializer):
 class DiseaseSerializer(ModelSerializer):
     class Meta:
         model = Disease
-        fields = ['id', 'name']
+        fields = ["id", "name"]
 
 
 class AppointmentSerializer(ModelSerializer):
-    doctor = BriefDoctorSerializer(read_only=True)
+    doctor_info = BriefDoctorSerializer(source="doctor", read_only=True)
     diagnosis = DiseaseSerializer(read_only=True)
 
     class Meta:
         model = Appointment
-        fields = ['id', 'start', 'status', 'reason', 'user', 'doctor', 'symptoms', 'diagnosis']
+        fields = [
+            "id",
+            "start",
+            "status",
+            "reason",
+            "user",
+            "doctor",
+            "doctor_info",
+            "symptoms",
+            "diagnosis",
+        ]
         extra_kwargs = {
-            'id': {'read_only': True},
-            'user': {'read_only': True},
-            'start': {'read_only': True},
-            'status': {'read_only': True},
-            'symptoms': {'read_only': True},
-            'diagnosis': {'read_only': True},
+            "id": {"read_only": True},
+            "user": {"read_only": True},
+            "status": {"read_only": True},
+            "symptoms": {"read_only": True},
+            "diagnosis": {"read_only": True},
+            "doctor": {"write_only": True},
         }
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
-        data['user'] = {'id': instance.user_id, 'first_name': instance.user.first_name,
-                        'last_name': instance.user.last_name}
+        data["user"] = {
+            "id": instance.user_id,
+            "first_name": instance.user.first_name,
+            "last_name": instance.user.last_name,
+        }
         if instance.status != Appointment.AppointmentStatus.COMPLETED:
             data["diagnosis"] = None
         return data
+
+    def validate(self, attrs):
+        start = attrs["start"]
+        if start <= timezone.now():
+            raise serializers.ValidationError({"error_msg": "Giờ khám không phù hợp"})
+
+        schedule = (
+            DoctorSchedule.objects.filter(
+                active=True, doctor=attrs["doctor"], start_time__lte=start
+            )
+            .order_by("-start_time")
+            .first()
+        )
+        if not schedule:
+            raise serializers.ValidationError(
+                {"error_msg": "Bác sĩ không làm việc vào ca này"}
+            )
+        duration = timedelta(minutes=schedule.duration)
+        schedule_end = schedule.start_time + timedelta(hours=schedule.hours)
+        if start + duration > schedule_end:
+            raise serializers.ValidationError(
+                {"error_msg": "Bác sĩ không làm việc vào ca này"}
+            )
+        self.duration = schedule.duration
+
+        input_fields = ["reason", "symptoms"]
+        for field in input_fields:
+            if field in attrs and isinstance(attrs.get(field), str):
+                if nh3.is_html(attrs.get(field)):
+                    raise serializers.ValidationError(
+                        {"error_msg": "Dữ liệu không hợp lệ"}
+                    )
+        return attrs
+
+    @transaction.atomic
+    def create(self, validated_data):
+        start = validated_data["start"]
+        duration = getattr(self, "duration", 15)
+        doctor = Doctor.objects.select_for_update().get(pk=validated_data["doctor"].pk)
+        existed_appointment = Appointment.objects.filter(
+            active=True,
+            doctor=doctor,
+            status__in=[
+                Appointment.AppointmentStatus.SCHEDULED,
+                Appointment.AppointmentStatus.PENDING,
+            ],
+            start__lt=start + timedelta(minutes=duration),
+            start__gt=start - timedelta(minutes=duration),
+        ).exists()
+        if existed_appointment:
+            raise serializers.ValidationError(
+                {"error_msg": "Đã bị trùng với lịch khám khác"}
+            )
+        return super().create(validated_data)
 
 
 class TestResultSerializer(ModelSerializer):
     class Meta:
         model = TestResult
-        fields = ['id', 'result_type', 'result_data', 'conclusion', 'tested_by', 'created_at']
+        fields = [
+            "id",
+            "result_type",
+            "result_data",
+            "conclusion",
+            "tested_by",
+            "created_at",
+        ]
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
         doctor = instance.tested_by
-        data['tested_by'] = {'id': doctor.user_id, 'first_name': doctor.user.first_name,
-                             'last_name': doctor.user.last_name}
+        data["tested_by"] = {
+            "id": doctor.user_id,
+            "first_name": doctor.user.first_name,
+            "last_name": doctor.user.last_name,
+        }
         return data
 
 
@@ -230,40 +378,46 @@ class AppointmentServiceSerializer(ModelSerializer):
 
     class Meta:
         model = AppointmentService
-        fields = ['id', 'service', 'quantity', 'unit_price', 'result', 'test_result']
+        fields = ["id", "service", "quantity", "unit_price", "result", "test_result"]
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
-        data['service'] = {'id': instance.service_id, 'name': instance.service.name}
+        data["service"] = {"id": instance.service_id, "name": instance.service.name}
         return data
 
 
 class PrescriptionSerializer(ModelSerializer):
     class Meta:
         model = Prescription
-        fields = ['id', 'status', 'created_at']
+        fields = ["id", "status", "created_at"]
 
 
 class AppointmentDetailSerializer(AppointmentSerializer):
     services = AppointmentServiceSerializer(many=True, read_only=True)
-    prescriptions = PrescriptionSerializer(source='prescription_set', many=True, read_only=True)
+    prescriptions = PrescriptionSerializer(
+        source="prescription_set", many=True, read_only=True
+    )
 
     class Meta(AppointmentSerializer.Meta):
-        fields = AppointmentSerializer.Meta.fields + ['symptoms', 'services', 'prescriptions']
+        fields = AppointmentSerializer.Meta.fields + [
+            "symptoms",
+            "services",
+            "prescriptions",
+        ]
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
         if instance.status == Appointment.AppointmentStatus.COMPLETED:
             return data
         # Chưa khám xong: bác sĩ phụ trách vẫn xem được đầy đủ
-        request = self.context.get('request')
+        request = self.context.get("request")
         if request and instance.doctor_id == request.user.id:
-            data['diagnosis'] = DiseaseSerializer(instance.diagnosis).data
+            data["diagnosis"] = DiseaseSerializer(instance.diagnosis).data
             return data
         # Chưa khám xong: ẩn thông tin có thể làm lộ chẩn đoán với bệnh nhân
-        data['prescriptions'] = []
-        for service in data['services']:
-            service['result'] = None
-            if service['test_result']:
-                service['test_result']['conclusion'] = None
+        data["prescriptions"] = []
+        for service in data["services"]:
+            service["result"] = None
+            if service["test_result"]:
+                service["test_result"]["conclusion"] = None
         return data
