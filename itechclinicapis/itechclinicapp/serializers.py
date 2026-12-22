@@ -193,9 +193,14 @@ class AppointmentSerializer(ModelSerializer):
 
     class Meta:
         model = Appointment
-        fields = ['id', 'start', 'status', 'reason', 'user', 'doctor', 'diagnosis']
+        fields = ['id', 'start', 'status', 'reason', 'user', 'doctor', 'symptoms', 'diagnosis']
         extra_kwargs = {
+            'id': {'read_only': True},
             'user': {'read_only': True},
+            'start': {'read_only': True},
+            'status': {'read_only': True},
+            'symptoms': {'read_only': True},
+            'diagnosis': {'read_only': True},
         }
 
     def to_representation(self, instance):
@@ -219,8 +224,10 @@ class TestResultSerializer(ModelSerializer):
                              'last_name': doctor.user.last_name}
         return data
 
+
 class AppointmentServiceSerializer(ModelSerializer):
     test_result = TestResultSerializer(read_only=True, allow_null=True)
+
     class Meta:
         model = AppointmentService
         fields = ['id', 'service', 'quantity', 'unit_price', 'result', 'test_result']
@@ -240,6 +247,7 @@ class PrescriptionSerializer(ModelSerializer):
 class AppointmentDetailSerializer(AppointmentSerializer):
     services = AppointmentServiceSerializer(many=True, read_only=True)
     prescriptions = PrescriptionSerializer(source='prescription_set', many=True, read_only=True)
+
     class Meta(AppointmentSerializer.Meta):
         fields = AppointmentSerializer.Meta.fields + ['symptoms', 'services', 'prescriptions']
 

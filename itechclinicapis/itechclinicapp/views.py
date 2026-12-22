@@ -1,3 +1,4 @@
+from django.db.models import Q
 from rest_framework import parsers, viewsets, generics, status
 from rest_framework.decorators import action
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -66,8 +67,9 @@ class DoctorAppointmentViewSet(viewsets.ViewSet, generics.ListAPIView):
         )
 
 
+
 class AppointmentViewSet(
-    viewsets.ViewSet, generics.ListAPIView, generics.RetrieveAPIView
+    viewsets.ViewSet, generics.ListAPIView, generics.RetrieveAPIView, generics.CreateAPIView
 ):
     pagination_class = paginators.AppointmentPaginator
     permission_classes = [IsAuthenticated]
@@ -94,3 +96,6 @@ class AppointmentViewSet(
         if self.action == "retrieve":
             return serializers.AppointmentDetailSerializer
         return serializers.AppointmentSerializer
+
+    def create(self):
+        pass
