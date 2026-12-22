@@ -1,6 +1,7 @@
 from django.db import models
 from cloudinary.models import CloudinaryField
 from django.contrib.auth.models import AbstractUser
+from django.utils.translation import gettext_lazy as _
 
 
 class BaseModel(models.Model):
@@ -14,13 +15,14 @@ class BaseModel(models.Model):
 
 class User(AbstractUser):
     class UserRole(models.TextChoices):
-        DOCTOR = "DOCTOR"
-        PATIENT = "PATIENT"
-        ADMIN = "ADMIN"
+        DOCTOR = "DOCTOR", 'Bác sĩ'
+        PATIENT = "PATIENT", 'Bệnh nhân'
+        ADMIN = "ADMIN", 'Quản trị viên'
 
     class Gender(models.TextChoices):
-        MALE = "MALE"
-        FEMALE = "FEMALE"
+        MALE = "MALE", 'Nam'
+        FEMALE = "FEMALE", 'Nữ'
+
 
     role = models.CharField(
         max_length=20, choices=UserRole.choices, default=UserRole.PATIENT
@@ -91,10 +93,10 @@ class Disease(BaseModel):
 
 class Appointment(BaseModel):
     class AppointmentStatus(models.TextChoices):
-        SCHEDULED = "SCHEDULED"
-        PENDING = "PENDING"
-        COMPLETED = "COMPLETED"
-        CANCELED = "CANCELED"
+        SCHEDULED = "SCHEDULED", "Đã đặt lịch"
+        PENDING = "PENDING", "Đang chờ khám"
+        COMPLETED = "COMPLETED", "Đã khám"
+        CANCELED = "CANCELED", "Đã hủy"
 
     user = models.ForeignKey(User, on_delete=models.PROTECT)
     doctor = models.ForeignKey(
@@ -114,9 +116,9 @@ class Appointment(BaseModel):
 
 class Prescription(BaseModel):
     class PrescriptionStatus(models.TextChoices):
-        PENDING = "PENDING"
-        PAID = "PAID"
-        DISPENSED = "DISPENSED"
+        PENDING = "PENDING", "Đang chờ xác nhận"
+        PAID = "PAID", "Đã thanh toán"
+        DISPENSED = "DISPENSED", "Đã phân phát"
 
     appointment = models.ForeignKey(Appointment, on_delete=models.PROTECT)
     status = models.CharField(
@@ -125,17 +127,12 @@ class Prescription(BaseModel):
         default=PrescriptionStatus.PENDING,
     )
 
-
-class PrescriptionDetail(BaseModel):
-    prescription = models.ForeignKey(
-        Prescription, on_delete=models.PROTECT, related_name="details"
-    )
     medicine = models.ForeignKey("Medicine", on_delete=models.PROTECT, default=1)
     quantity = models.IntegerField(null=False, default=1)
     dose = models.IntegerField(null=False, default=1)
     frequency = models.IntegerField(null=False, default=1)
     duration_day = models.IntegerField(null=False, default=1)
-    unit_price = models.DecimalField(max_digits=10, decimal_places=2)
+    unit_price = models.DecimalField(max_digits=10, decimal_places=2, default=0)
     note = models.TextField(null=True, blank=True)
 
 
@@ -181,3 +178,23 @@ class AppointmentService(BaseModel):
     quantity = models.IntegerField()
     unit_price = models.DecimalField(max_digits=10, decimal_places=2)
     result = models.TextField(null=True, blank=True)
+
+class TestResult(BaseModel):
+    class ResultType(models.TextChoices):
+        BLOOD = "BLOOD", "Máu"
+        URINE = "URINE", "Nước tiểu"
+        XRAY = "XRAY", "X-quang"
+        ULTRASOUND = "ULTRASOUND", "Siêu âm"
+        OTHER = "OTHER", "Khác"
+
+    appointment_service = models.OneToOneField(
+        AppointmentService, on_delete=models.PROTECT, related_name="test_result"
+    )
+    result_type = models.CharField(
+        max_length=20, choices=ResultType.choices, default=ResultType.OTHER
+    )
+    tested_by = models.ForeignKey(
+        Doctor, on_delete=models.PROTECT, related_name="test_results"
+    )
+    result_data = models.JSONField(null=True, blank=True)
+    conclusion = models.TextField(null=True, blank=True)
