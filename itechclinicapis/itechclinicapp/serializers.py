@@ -116,7 +116,7 @@ class UserSerializer(SimpleUserSerializer):
 class PatientSerializer(ModelSerializer):
     class Meta:
         model = Patient
-        fields = ["weight", "height", "chronic_diseases", "allergies", "blood_type"]
+        fields = ["weight", "height", "chronic_diseases", "allergies"]
 
     def validate_weight(self, value):
         if not value:
@@ -349,7 +349,6 @@ class TestResultSerializer(ModelSerializer):
         model = TestResult
         fields = [
             "id",
-            "result_type",
             "result_data",
             "conclusion",
             "tested_by",
@@ -372,7 +371,7 @@ class AppointmentServiceSerializer(ModelSerializer):
 
     class Meta:
         model = AppointmentService
-        fields = ["id", "service", "quantity", "unit_price", "result", "test_result"]
+        fields = ["id", "service", "price", "test_result"]
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
@@ -411,7 +410,6 @@ class AppointmentDetailSerializer(AppointmentSerializer):
         # Chưa khám xong: ẩn thông tin có thể làm lộ chẩn đoán với bệnh nhân
         data["prescriptions"] = []
         for service in data["services"]:
-            service["result"] = None
             if service["test_result"]:
                 service["test_result"]["conclusion"] = None
         return data

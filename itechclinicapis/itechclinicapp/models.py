@@ -36,20 +36,13 @@ class User(AbstractUser):
 
 
 class Patient(BaseModel):
-    class BloodType(models.TextChoices):
-        A = "A"
-        B = "B"
-        AB = "AB"
-        O = "O"
-
     user = models.OneToOneField(
         User, on_delete=models.PROTECT, primary_key=True, related_name="patient"
     )
-    weight = models.FloatField(null=False)
-    height = models.IntegerField(null=False)
+    weight = models.FloatField(null=True, blank=True)
+    height = models.IntegerField(null=True, blank=True)
     allergies = models.TextField(null=True, blank=True)
     chronic_diseases = models.TextField(null=True, blank=True)
-    blood_type = models.CharField(max_length=2, choices=BloodType.choices, null=True)
 
     def __str__(self):
         return f"{self.user.first_name} {self.user.last_name}"
@@ -127,11 +120,8 @@ class Prescription(BaseModel):
 
     medicine = models.ForeignKey("Medicine", on_delete=models.PROTECT, default=1)
     quantity = models.IntegerField(null=False, default=1)
-    dose = models.IntegerField(null=False, default=1)
-    frequency = models.IntegerField(null=False, default=1)
-    duration_day = models.IntegerField(null=False, default=1)
-    unit_price = models.DecimalField(max_digits=10, decimal_places=2, default=0)
-    note = models.TextField(null=True, blank=True)
+    unit_price = models.DecimalField(max_digits=10, decimal_places=2)
+    instruction = models.TextField(null=True, blank=True)
 
 
 class MedicineCategory(BaseModel):
@@ -173,23 +163,12 @@ class AppointmentService(BaseModel):
         Appointment, on_delete=models.PROTECT, related_name="services"
     )
     service = models.ForeignKey(Service, on_delete=models.PROTECT)
-    quantity = models.IntegerField()
-    unit_price = models.DecimalField(max_digits=10, decimal_places=2)
+    price = models.DecimalField(max_digits=10, decimal_places=2)
 
 
 class TestResult(BaseModel):
-    class ResultType(models.TextChoices):
-        BLOOD = "BLOOD", "Máu"
-        URINE = "URINE", "Nước tiểu"
-        XRAY = "XRAY", "X-quang"
-        ULTRASOUND = "ULTRASOUND", "Siêu âm"
-        OTHER = "OTHER", "Khác"
-
     appointment_service = models.OneToOneField(
         AppointmentService, on_delete=models.PROTECT, related_name="test_result"
-    )
-    result_type = models.CharField(
-        max_length=20, choices=ResultType.choices, default=ResultType.OTHER
     )
     tested_by = models.ForeignKey(
         Doctor, on_delete=models.PROTECT, related_name="test_results"
