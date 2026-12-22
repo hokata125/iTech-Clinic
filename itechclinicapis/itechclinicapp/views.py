@@ -67,7 +67,7 @@ class DoctorAppointmentViewSet(viewsets.ViewSet, generics.ListAPIView):
         )
 
 
-class AppointmentViewSet(viewsets.ViewSet, generics.ListAPIView, generics.RetrieveAPIView):
+class AppointmentViewSet(viewsets.ViewSet, generics.ListAPIView, generics.RetrieveAPIView, generics.CreateAPIView):
     pagination_class = paginators.AppointmentPaginator
     permission_classes = [IsAuthenticated]
 
@@ -98,3 +98,6 @@ class AppointmentViewSet(viewsets.ViewSet, generics.ListAPIView, generics.Retrie
         if self.action == 'retrieve':
             return serializers.AppointmentDetailSerializer
         return  serializers.AppointmentSerializer
+
+    def create(self):
+        pass
