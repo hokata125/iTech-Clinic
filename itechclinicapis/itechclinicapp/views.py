@@ -83,7 +83,7 @@ class AppointmentViewSet(
             return query.prefetch_related(
                 "services__service",
                 "services__test_result__tested_by__user",
-                "prescription_set__details__medicine",
+                "prescription_set__medicine",
             )
 
         status_param = self.request.query_params.get("status")
