@@ -4,6 +4,7 @@ from itechclinicapp import views
 
 r = DefaultRouter()
 r.register("users", views.UserViewSet)
+r.register('appointments', views.AppointmentViewSet, basename='appointment')
 
 urlpatterns = [
     path("", include(r.urls)),
