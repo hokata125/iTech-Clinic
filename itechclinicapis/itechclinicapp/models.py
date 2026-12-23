@@ -85,7 +85,7 @@ class Disease(BaseModel):
 class Appointment(BaseModel):
     class AppointmentStatus(models.TextChoices):
         SCHEDULED = "SCHEDULED", "Đã đặt lịch"
-        PENDING = "PENDING", "Đang chờ khám"
+        PENDING = "PENDING", "Đang khám"
         COMPLETED = "COMPLETED", "Đã khám"
         CANCELED = "CANCELED", "Đã hủy"
 
@@ -101,7 +101,9 @@ class Appointment(BaseModel):
     start = models.DateTimeField()
     reason = models.TextField(null=True, blank=True)
     symptoms = models.TextField(null=True, blank=True)
-    diagnosis = models.ForeignKey(Disease, on_delete=models.PROTECT, default=1)
+    diagnosis = models.ForeignKey(
+        Disease, on_delete=models.PROTECT, null=True, blank=True
+    )
     # Luồng: patient đặt appointment -> doctor tạo appointmentservice dựa vào appointment -> tạo test result dựa vào appointment service -> doctor sửa diagnosis dựa vào result ở appointmentservice
 
 
@@ -111,7 +113,9 @@ class Prescription(BaseModel):
         PAID = "PAID", "Đã thanh toán"
         DISPENSED = "DISPENSED", "Đã phân phát"
 
-    appointment = models.ForeignKey(Appointment, on_delete=models.PROTECT)
+    appointment = models.ForeignKey(
+        Appointment, on_delete=models.PROTECT, related_name="prescriptions"
+    )
     status = models.CharField(
         max_length=20,
         choices=PrescriptionStatus.choices,
