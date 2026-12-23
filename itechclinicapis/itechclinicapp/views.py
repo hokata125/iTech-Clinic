@@ -140,7 +140,7 @@ class AppointmentViewSet(
                 {"error_msg": "Chỉ có thể hủy lịch hẹn khi đã đặt lịch"}
             )
 
-        appointment.refresh_from_db()
+        appointment.refresh_from_db(fields=["status", "updated_at"])
         return Response(
             self.get_serializer(appointment).data, status=status.HTTP_200_OK
         )

@@ -250,6 +250,7 @@ class AppointmentSerializer(ModelSerializer):
             "doctor_info",
             "symptoms",
             "diagnosis",
+            "updated_at",
         ]
         extra_kwargs = {
             "id": {"read_only": True},
@@ -257,6 +258,7 @@ class AppointmentSerializer(ModelSerializer):
             "status": {"read_only": True},
             "symptoms": {"read_only": True},
             "diagnosis": {"read_only": True},
+            "updated_at": {"read_only": True},
             "doctor": {"write_only": True},
         }
 
