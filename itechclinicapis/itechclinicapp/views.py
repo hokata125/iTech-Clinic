@@ -1,6 +1,7 @@
 from datetime import timezone
 
 from django.utils import timezone
+from django.db import transaction
 from rest_framework import parsers, viewsets, generics, status
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
@@ -61,7 +62,11 @@ class DoctorScheduleViewSet(viewsets.ViewSet, generics.ListAPIView):
         ).order_by("start_time")
 
 
-class DoctorAppointmentViewSet(viewsets.ViewSet, generics.ListAPIView):
+class DoctorAppointmentViewSet(
+    viewsets.ViewSet,
+    generics.ListAPIView,
+    generics.RetrieveAPIView,
+):
     serializer_class = serializers.DoctorAppointmentSerializer
     pagination_class = paginators.DoctorAppointmentPaginator
     permission_classes = [IsDoctor]
@@ -72,11 +77,35 @@ class DoctorAppointmentViewSet(viewsets.ViewSet, generics.ListAPIView):
     }
 
     def get_queryset(self):
-        return (
-            Appointment.objects.filter(active=True, doctor__user=self.request.user)
-            .select_related("user")
-            .order_by("-start", "-id")
+        queryset = Appointment.objects.filter(
+            active=True, doctor__user=self.request.user
         )
+        if self.action == "partial_update":
+            return queryset.select_for_update()
+        if self.action == "retrieve":
+            return queryset.select_related(
+                "user", "doctor__user", "doctor__specialty", "diagnosis"
+            ).prefetch_related(
+                "services__service",
+                "services__test_result__tested_by__user",
+                "prescriptions",
+            )
+        return queryset.select_related("user").order_by("-start", "-id")
+
+    def get_serializer_class(self):
+        if self.action == "retrieve":
+            return serializers.AppointmentDetailSerializer
+        if self.action == "partial_update":
+            return serializers.DoctorAppointmentUpdateSerializer
+        return super().get_serializer_class()
+
+    @transaction.atomic
+    def partial_update(self, request, pk=None):
+        appointment = self.get_object()
+        serializer = self.get_serializer(appointment, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(serializer.data)
 
 
 class AppointmentViewSet(
@@ -97,7 +126,7 @@ class AppointmentViewSet(
             return query.prefetch_related(
                 "services__service",
                 "services__test_result__tested_by__user",
-                "prescription_set__medicine",
+                "prescriptions__medicine",
             )
 
         status_param = self.request.query_params.get("status")

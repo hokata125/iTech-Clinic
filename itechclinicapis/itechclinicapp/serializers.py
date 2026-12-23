@@ -73,7 +73,7 @@ class SimpleUserSerializer(ModelSerializer):
         input_fields = ["first_name", "last_name", "address"]
         for field in input_fields:
             if field in attrs and nh3.is_html(attrs[field]):
-                raise serializers.ValidationError({field: "Dữ liệu không hợp lệ"})
+                raise serializers.ValidationError("Dữ liệu không hợp lệ")
         return attrs
 
     def to_representation(self, instance):
@@ -120,26 +120,22 @@ class PatientSerializer(ModelSerializer):
 
     def validate_weight(self, value):
         if not value:
-            raise serializers.ValidationError(
-                {"error_msg": "Cân nặng không được để trống"}
-            )
+            raise serializers.ValidationError("Cân nặng không được để trống")
         if not 1 < value <= 500:
-            raise serializers.ValidationError({"error_msg": "Cân nặng không phù hợp"})
+            raise serializers.ValidationError("Cân nặng không phù hợp")
         return value
 
     def validate_height(self, value):
         if not value:
-            raise serializers.ValidationError(
-                {"error_msg": "Chiều cao không được để trống"}
-            )
+            raise serializers.ValidationError("Chiều cao không được để trống")
         if not 50 < value <= 300:
-            raise serializers.ValidationError({"error_msg": "Chiều cao không phù hợp"})
+            raise serializers.ValidationError("Chiều cao không phù hợp")
         return value
 
     def validate(self, attrs):
         for field in ["allergies", "chronic_diseases"]:
             if attrs.get(field) and nh3.is_html(attrs[field]):
-                raise serializers.ValidationError({field: "Dữ liệu không hợp lệ"})
+                raise serializers.ValidationError("Dữ liệu không hợp lệ")
         return attrs
 
 
@@ -169,6 +165,40 @@ class DoctorAppointmentSerializer(ModelSerializer):
         data["patient_first_name"] = instance.user.first_name
         data["patient_last_name"] = instance.user.last_name
         return data
+
+
+class DoctorAppointmentUpdateSerializer(ModelSerializer):
+    diagnosis = serializers.PrimaryKeyRelatedField(
+        queryset=Disease.objects.filter(active=True), required=False
+    )
+
+    class Meta:
+        model = Appointment
+        fields = ["status", "symptoms", "diagnosis"]
+
+    def validate_symptoms(self, value):
+        if value and nh3.is_html(value):
+            raise serializers.ValidationError("Triệu chứng không hợp lệ!")
+        return value
+
+    def validate_status(self, value):
+        statuses = Appointment.AppointmentStatus
+        if self.instance.status != statuses.SCHEDULED or value != statuses.PENDING:
+            raise serializers.ValidationError(
+                "Bác sĩ chỉ được chuyển lịch từ 'Đã đặt lịch' sang 'Đang khám'."
+            )
+        return value
+
+    def validate(self, attrs):
+        if not attrs:
+            raise serializers.ValidationError("Dữ liệu không được để trống.")
+        if ("symptoms" in attrs or "diagnosis" in attrs) and (
+            self.instance.status != Appointment.AppointmentStatus.PENDING
+        ):
+            raise serializers.ValidationError(
+                "Chỉ được ghi nhận triệu chứng hoặc chẩn đoán khi lịch đang khám."
+            )
+        return attrs
 
 
 class SpecialtySerializer(ModelSerializer):
@@ -276,7 +306,7 @@ class AppointmentSerializer(ModelSerializer):
     def validate(self, attrs):
         start = attrs["start"]
         if start <= timezone.now():
-            raise serializers.ValidationError({"error_msg": "Giờ khám không phù hợp"})
+            raise serializers.ValidationError("Giờ khám không phù hợp")
 
         schedule = (
             DoctorSchedule.objects.filter(
@@ -286,24 +316,18 @@ class AppointmentSerializer(ModelSerializer):
             .first()
         )
         if not schedule:
-            raise serializers.ValidationError(
-                {"error_msg": "Bác sĩ không làm việc vào ca này"}
-            )
+            raise serializers.ValidationError("Bác sĩ không làm việc vào ca này")
         duration = timedelta(minutes=schedule.duration)
         schedule_end = schedule.start_time + timedelta(hours=schedule.hours)
         if start + duration > schedule_end:
-            raise serializers.ValidationError(
-                {"error_msg": "Bác sĩ không làm việc vào ca này"}
-            )
+            raise serializers.ValidationError("Bác sĩ không làm việc vào ca này")
         self.duration = schedule.duration
 
         input_fields = ["reason", "symptoms"]
         for field in input_fields:
             if field in attrs and isinstance(attrs.get(field), str):
                 if nh3.is_html(attrs.get(field)):
-                    raise serializers.ValidationError(
-                        {"error_msg": "Dữ liệu không hợp lệ"}
-                    )
+                    raise serializers.ValidationError("Dữ liệu không hợp lệ")
         return attrs
 
     @transaction.atomic
@@ -322,9 +346,7 @@ class AppointmentSerializer(ModelSerializer):
             start__gt=start - timedelta(minutes=duration),
         ).exists()
         if existed_appointment:
-            raise serializers.ValidationError(
-                {"error_msg": "Đã bị trùng với lịch khám khác"}
-            )
+            raise serializers.ValidationError("Đã bị trùng với lịch khám khác")
         return super().create(validated_data)
 
 
@@ -371,13 +393,10 @@ class PrescriptionSerializer(ModelSerializer):
 
 class AppointmentDetailSerializer(AppointmentSerializer):
     services = AppointmentServiceSerializer(many=True, read_only=True)
-    prescriptions = PrescriptionSerializer(
-        source="prescription_set", many=True, read_only=True
-    )
+    prescriptions = PrescriptionSerializer(many=True, read_only=True)
 
     class Meta(AppointmentSerializer.Meta):
         fields = AppointmentSerializer.Meta.fields + [
-            "symptoms",
             "services",
             "prescriptions",
         ]
@@ -389,7 +408,8 @@ class AppointmentDetailSerializer(AppointmentSerializer):
         # Chưa khám xong: bác sĩ phụ trách vẫn xem được đầy đủ
         request = self.context.get("request")
         if request and instance.doctor_id == request.user.id:
-            data["diagnosis"] = DiseaseSerializer(instance.diagnosis).data
+            if instance.diagnosis_id is not None:
+                data["diagnosis"] = DiseaseSerializer(instance.diagnosis).data
             return data
         # Chưa khám xong: ẩn thông tin có thể làm lộ chẩn đoán với bệnh nhân
         data["prescriptions"] = []
