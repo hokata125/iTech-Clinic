@@ -1,5 +1,9 @@
+from datetime import timezone
+
+from django.utils import timezone
 from rest_framework import parsers, viewsets, generics, status
 from rest_framework.decorators import action
+from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from django_filters.rest_framework import DjangoFilterBackend
@@ -112,3 +116,31 @@ class AppointmentViewSet(
         serializer.is_valid(raise_exception=True)
         serializer.save(user=request.user)
         return Response(serializer.data, status=status.HTTP_201_CREATED)
+
+    @action(methods=["patch"], url_path="cancel", detail=True)
+    def cancel(self, request, pk):
+        appointment = self.get_object()
+        now = timezone.now()
+
+        if appointment.start <= now:
+            raise ValidationError(
+                {"error_msg": "Không thể hủy lịch hẹn đã qua giờ khám"}
+            )
+        updated = Appointment.objects.filter(
+            pk=appointment.pk,
+            status=Appointment.AppointmentStatus.SCHEDULED,
+            active=True,
+        ).update(
+            status=Appointment.AppointmentStatus.CANCELED,
+            updated_at=now,
+        )
+
+        if not updated:
+            raise ValidationError(
+                {"error_msg": "Chỉ có thể hủy lịch hẹn khi đã đặt lịch"}
+            )
+
+        appointment.refresh_from_db()
+        return Response(
+            self.get_serializer(appointment).data, status=status.HTTP_200_OK
+        )

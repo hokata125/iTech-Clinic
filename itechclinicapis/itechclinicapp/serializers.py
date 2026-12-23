@@ -143,16 +143,6 @@ class PatientSerializer(ModelSerializer):
         return attrs
 
 
-class UpdatePatientSerializer(SimpleUserSerializer):
-    patient = PatientSerializer()
-
-    class Meta(UserSerializer.Meta):
-        fields = UserSerializer.Meta.fields + ["patient"]
-
-    def update(self, instance, validated_data):
-        pass
-
-
 class DoctorScheduleSerializer(ModelSerializer):
     class Meta:
         model = DoctorSchedule
