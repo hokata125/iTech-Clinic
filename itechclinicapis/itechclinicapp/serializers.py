@@ -139,16 +139,6 @@ class PatientSerializer(ModelSerializer):
         return attrs
 
 
-class UpdatePatientSerializer(SimpleUserSerializer):
-    patient = PatientSerializer()
-
-    class Meta(UserSerializer.Meta):
-        fields = UserSerializer.Meta.fields + ["patient"]
-
-    def update(self, instance, validated_data):
-        pass
-
-
 class DoctorScheduleSerializer(ModelSerializer):
     class Meta:
         model = DoctorSchedule
@@ -290,6 +280,7 @@ class AppointmentSerializer(ModelSerializer):
             "doctor_info",
             "symptoms",
             "diagnosis",
+            "updated_at",
         ]
         extra_kwargs = {
             "id": {"read_only": True},
@@ -297,6 +288,7 @@ class AppointmentSerializer(ModelSerializer):
             "status": {"read_only": True},
             "symptoms": {"read_only": True},
             "diagnosis": {"read_only": True},
+            "updated_at": {"read_only": True},
             "doctor": {"write_only": True},
         }
 
