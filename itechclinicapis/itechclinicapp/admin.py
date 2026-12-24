@@ -4,7 +4,7 @@ from django.template.response import TemplateResponse
 from django.urls import path, reverse
 
 from . import models
-from .models import User
+from .models import User, Appointment, Service
 from .utils import years_ago
 
 
@@ -23,15 +23,15 @@ class MyAdminSite(admin.AdminSite):
             stats_url = reverse("admin:stats", current_app=self.name)
             app_list.append(
                 {
-                    "name": "Thống kê",  # tên nhóm
+                    "name": "Thống kê",
                     "app_label": "stats",
                     "app_url": stats_url,
                     "has_module_perms": True,
                     "models": [
                         {
-                            "name": "Thống kê bệnh nhân",  # tên link
+                            "name": "Thống kê",
                             "object_name": "PatientStats",
-                            "admin_url": stats_url,  # bấm vào thì đi đâu
+                            "admin_url": stats_url,
                             "view_only": True,
                         }
                     ],
@@ -53,10 +53,25 @@ class MyAdminSite(admin.AdminSite):
         genders = list(
             patients.values("gender").annotate(total=Count("id")).order_by("gender")
         )
+
+        services = list(
+            Service.objects.annotate(
+                total=Count(
+                    "appointmentservice",
+                    filter=Q(
+                        appointmentservice__active=True,
+                        appointmentservice__appointment__status=Appointment.AppointmentStatus.COMPLETED,
+                    ),
+                ),
+            )
+            .values("name", "total")
+            .order_by("-total")
+        )
         context = {
             **self.each_context(request),
             "age_groups": age_groups,
             "genders": genders,
+            "services": services,
         }
         return TemplateResponse(request, "admin/stats.html", context)
 

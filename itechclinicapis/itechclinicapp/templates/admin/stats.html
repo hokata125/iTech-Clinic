@@ -14,10 +14,17 @@
                 <canvas id="age-chart"></canvas>
             </div>
         </div>
+        <div style="width: 940px; max-width: 100%;">
+            <h2>Số lượt sử dụng dịch vụ y tế</h2>
+            <div id="service-chart-box" style="position: relative; height: 350px;">
+                <canvas id="service-chart"></canvas>
+            </div>
+        </div>
     </div>
 
     {{ genders|json_script:"genders-data" }}
     {{ age_groups|json_script:"age-groups-data" }}
+    {{ services|json_script:"services-data" }}
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
     <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2"></script>
     <script>
@@ -34,6 +41,8 @@
 
         // Số bệnh nhân của một giới tính, không có thì trả về 0
         const countGender = (gender) => genders.find((g) => g.gender === gender)?.total ?? 0;
+
+        const services = readData("services-data");
 
         // Biểu đồ tròn: giới tính
         new Chart(document.getElementById("gender-chart"), {
@@ -88,6 +97,46 @@
                         color: textColor,
                         anchor: "end",
                         align: "top",
+                        font: {size: 14, weight: "bold"}
+                    }
+                }
+            }
+        });
+        document.getElementById("service-chart-box").style.height =
+            `${Math.max(350, services.length * 40)}px`;
+
+        new Chart(document.getElementById("service-chart"), {
+            type: "bar",
+            data: {
+                labels: services.map((s) => s.name),
+                datasets: [{
+                    label: "Số lượt sử dụng",
+                    data: services.map((s) => s.total),
+                    backgroundColor: "#257de0"
+                }]
+            },
+            options: {
+                indexAxis: "y",  // xoay biểu đồ thành cột ngang
+                maintainAspectRatio: false,
+                scales: {
+                    x: {
+                        title: {display: true, text: "Số lượt sử dụng"},
+                        beginAtZero: true,
+                        grace: "10%",
+                        ticks: {precision: 0},
+                        grid: {color: "rgba(128, 128, 128, 0.2)"}
+                    },
+                    y: {
+                        ticks: {autoSkip: false},  // luôn hiện đủ tên dịch vụ
+                        grid: {display: false}
+                    }
+                },
+                plugins: {
+                    legend: {display: false},
+                    datalabels: {
+                        color: textColor,
+                        anchor: "end",
+                        align: "right",
                         font: {size: 14, weight: "bold"}
                     }
                 }
