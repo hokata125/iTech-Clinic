@@ -73,7 +73,9 @@ class SimpleUserSerializer(ModelSerializer):
         input_fields = ["first_name", "last_name", "address"]
         for field in input_fields:
             if field in attrs and nh3.is_html(attrs[field]):
-                raise serializers.ValidationError("Dữ liệu không hợp lệ")
+                raise serializers.ValidationError(
+                    {field: "Vui lòng nhập văn bản thuần."}
+                )
         return attrs
 
     def to_representation(self, instance):
@@ -135,7 +137,9 @@ class PatientSerializer(ModelSerializer):
     def validate(self, attrs):
         for field in ["allergies", "chronic_diseases"]:
             if attrs.get(field) and nh3.is_html(attrs[field]):
-                raise serializers.ValidationError("Dữ liệu không hợp lệ")
+                raise serializers.ValidationError(
+                    {field: "Vui lòng nhập văn bản thuần."}
+                )
         return attrs
 
 
@@ -249,7 +253,7 @@ class BriefDoctorSerializer(ModelSerializer):
 class ServiceSerializer(ModelSerializer):
     class Meta:
         model = Service
-        fields = "__all__"
+        fields = ["id", "name", "price", "description", "image"]
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
@@ -323,11 +327,9 @@ class AppointmentSerializer(ModelSerializer):
             raise serializers.ValidationError("Bác sĩ không làm việc vào ca này")
         self.duration = schedule.duration
 
-        input_fields = ["reason", "symptoms"]
-        for field in input_fields:
-            if field in attrs and isinstance(attrs.get(field), str):
-                if nh3.is_html(attrs.get(field)):
-                    raise serializers.ValidationError("Dữ liệu không hợp lệ")
+        reason = attrs.get("reason")
+        if reason and nh3.is_html(reason):
+            raise serializers.ValidationError("Dữ liệu không hợp lệ")
         return attrs
 
     @transaction.atomic
@@ -360,6 +362,36 @@ class TestResultSerializer(ModelSerializer):
             "tested_by",
             "created_at",
         ]
+        read_only_fields = ["id", "tested_by", "created_at"]
+
+    def validate(self, attrs):
+        if not attrs.get("result_data") and not attrs.get("conclusion"):
+            raise serializers.ValidationError("Cần nhập dữ liệu kết quả hoặc kết luận.")
+        for field in ("result_data", "conclusion"):
+            value = attrs.get(field)
+            if value and nh3.is_html(value):
+                raise serializers.ValidationError(
+                    {field: "Vui lòng nhập văn bản thuần."}
+                )
+        return attrs
+
+    def create(self, validated_data):
+        appointment_service = self.context.get("appointment_service")
+        if (
+            appointment_service.appointment.status
+            != Appointment.AppointmentStatus.PENDING
+        ):
+            raise serializers.ValidationError(
+                "Chỉ được ghi kết quả khi lịch đang khám."
+            )
+        if TestResult.objects.filter(appointment_service=appointment_service).exists():
+            raise serializers.ValidationError("Chỉ định này đã có kết quả.")
+
+        return TestResult.objects.create(
+            appointment_service=appointment_service,
+            tested_by=self.context.get("request").user.doctor,
+            **validated_data,
+        )
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
@@ -378,6 +410,20 @@ class AppointmentServiceSerializer(ModelSerializer):
     class Meta:
         model = AppointmentService
         fields = ["id", "service", "price", "test_result"]
+        read_only_fields = ["id", "price"]
+        extra_kwargs = {"service": {"queryset": Service.objects.filter(active=True)}}
+
+    def create(self, validated_data):
+        appointment = self.context.get("appointment")
+        if appointment.status != Appointment.AppointmentStatus.PENDING:
+            raise serializers.ValidationError(
+                "Chỉ được chỉ định dịch vụ khi lịch đang khám."
+            )
+
+        service = validated_data.get("service")
+        return AppointmentService.objects.create(
+            appointment=appointment, service=service, price=service.price
+        )
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
