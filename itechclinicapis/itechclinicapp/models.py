@@ -177,5 +177,5 @@ class TestResult(BaseModel):
     tested_by = models.ForeignKey(
         Doctor, on_delete=models.PROTECT, related_name="test_results"
     )
-    result_data = models.JSONField(null=True, blank=True)
+    result_data = models.TextField(null=True, blank=True)
     conclusion = models.TextField(null=True, blank=True)
