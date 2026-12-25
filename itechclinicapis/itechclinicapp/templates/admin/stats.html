@@ -1,0 +1,97 @@
+{% extends 'admin/base_site.html' %}
+
+{% block content %}
+    <div style="display: flex; flex-wrap: wrap; gap: 40px;">
+        <div style="width: 450px; max-width: 100%;">
+            <h2>Bệnh nhân theo giới tính</h2>
+            <div style="position: relative; height: 350px;">
+                <canvas id="gender-chart"></canvas>
+            </div>
+        </div>
+        <div style="width: 450px; max-width: 100%;">
+            <h2>Bệnh nhân theo độ tuổi</h2>
+            <div style="position: relative; height: 350px;">
+                <canvas id="age-chart"></canvas>
+            </div>
+        </div>
+    </div>
+
+    {{ genders|json_script:"genders-data" }}
+    {{ age_groups|json_script:"age-groups-data" }}
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2"></script>
+    <script>
+        Chart.register(ChartDataLabels);
+
+        // Lấy màu chữ của trang admin để đọc được ở cả giao diện sáng và tối
+        const textColor = getComputedStyle(document.body).color;
+        Chart.defaults.color = textColor;
+
+        // Đọc dữ liệu stats_view gửi sang
+        const readData = (id) => JSON.parse(document.getElementById(id).textContent);
+        const genders = readData("genders-data");       // [{gender: "FEMALE", total: 5}, ...]
+        const ageGroups = readData("age-groups-data");  // {children: 1, young: 4, ...}
+
+        // Số bệnh nhân của một giới tính, không có thì trả về 0
+        const countGender = (gender) => genders.find((g) => g.gender === gender)?.total ?? 0;
+
+        // Biểu đồ tròn: giới tính
+        new Chart(document.getElementById("gender-chart"), {
+            type: "pie",
+            data: {
+                labels: ["Nam", "Nữ"],
+                datasets: [{
+                    label: "Số bệnh nhân",
+                    data: [countGender("MALE"), countGender("FEMALE")],
+                    backgroundColor: ["#257de0", "#d9541a"]
+                }]
+            },
+            options: {
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: {position: "bottom"},
+                    datalabels: {
+                        color: "#fff",
+                        font: {size: 16, weight: "bold"},
+                        formatter: (value) => value || ""
+                    }
+                }
+            }
+        });
+
+        // Biểu đồ cột: độ tuổi
+        new Chart(document.getElementById("age-chart"), {
+            type: "bar",
+            data: {
+                labels: ["Dưới 18", "18 - 30", "31 - 59", "Từ 60"],
+                datasets: [{
+                    label: "Số bệnh nhân",
+                    data: [ageGroups.children, ageGroups.young, ageGroups.middle, ageGroups.elderly],
+                    backgroundColor: "#257de0"
+                }]
+            },
+            options: {
+                maintainAspectRatio: false,
+                scales: {
+                    x: {title: {display: true, text: "Độ tuổi"}, grid: {display: false}},
+                    y: {
+                        title: {display: true, text: "Số bệnh nhân"},
+                        beginAtZero: true,
+                        grace: "10%",
+                        ticks: {precision: 0},
+                        grid: {color: "rgba(128, 128, 128, 0.2)"}
+                    }
+                },
+                plugins: {
+                    legend: {display: false},
+                    datalabels: {
+                        color: textColor,
+                        anchor: "end",
+                        align: "top",
+                        font: {size: 14, weight: "bold"}
+                    }
+                }
+            }
+        });
+    </script>
+{% endblock %}
