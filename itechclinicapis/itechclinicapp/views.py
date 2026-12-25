@@ -10,7 +10,13 @@ from rest_framework.response import Response
 from django_filters.rest_framework import DjangoFilterBackend
 from itechclinicapp import paginators, serializers
 
-from .models import Appointment, DoctorSchedule, User
+from .models import (
+    Appointment,
+    AppointmentService,
+    DoctorSchedule,
+    Service,
+    User,
+)
 from .perms import IsDoctor
 
 
@@ -80,7 +86,7 @@ class DoctorAppointmentViewSet(
         queryset = Appointment.objects.filter(
             active=True, doctor__user=self.request.user
         )
-        if self.action == "partial_update":
+        if self.action in ("partial_update", "add_appointment_service"):
             return queryset.select_for_update()
         if self.action == "retrieve":
             return queryset.select_related(
@@ -106,6 +112,55 @@ class DoctorAppointmentViewSet(
         serializer.is_valid(raise_exception=True)
         serializer.save()
         return Response(serializer.data)
+
+    @action(
+        detail=True,
+        methods=["post"],
+        url_path="appointment-service",
+        serializer_class=serializers.AppointmentServiceSerializer,
+        http_method_names=["post", "options"],
+    )
+    @transaction.atomic
+    def add_appointment_service(self, request, pk=None):
+        appointment = self.get_object()
+        serializer = self.get_serializer(
+            data=request.data, context={"request": request, "appointment": appointment}
+        )
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(serializer.data, status=status.HTTP_201_CREATED)
+
+
+class AppointmentServiceViewSet(viewsets.ViewSet, generics.GenericAPIView):
+    permission_classes = [IsDoctor]
+
+    def get_queryset(self):
+        return (
+            AppointmentService.objects.filter(
+                active=True,
+                appointment__active=True,
+                appointment__doctor__user=self.request.user,
+            )
+            .select_related("appointment")
+            .select_for_update()
+        )
+
+    @action(
+        methods=["post"],
+        detail=True,
+        url_path="results",
+        serializer_class=serializers.TestResultSerializer,
+    )
+    @transaction.atomic
+    def add_test_result(self, request, pk=None):
+        appointment_service = self.get_object()
+        serializer = self.get_serializer(
+            data=request.data,
+            context={"request": request, "appointment_service": appointment_service},
+        )
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(serializer.data, status=status.HTTP_201_CREATED)
 
 
 class AppointmentViewSet(
@@ -152,9 +207,7 @@ class AppointmentViewSet(
         now = timezone.now()
 
         if appointment.start <= now:
-            raise ValidationError(
-                {"error_msg": "Không thể hủy lịch hẹn đã qua giờ khám"}
-            )
+            raise ValidationError("Không thể hủy lịch hẹn đã qua giờ khám")
         updated = Appointment.objects.filter(
             pk=appointment.pk,
             status=Appointment.AppointmentStatus.SCHEDULED,
@@ -165,11 +218,15 @@ class AppointmentViewSet(
         )
 
         if not updated:
-            raise ValidationError(
-                {"error_msg": "Chỉ có thể hủy lịch hẹn khi đã đặt lịch"}
-            )
+            raise ValidationError("Chỉ có thể hủy lịch hẹn khi đã đặt lịch")
 
         appointment.refresh_from_db(fields=["status", "updated_at"])
         return Response(
             self.get_serializer(appointment).data, status=status.HTTP_200_OK
         )
+
+
+class ServiceViewSet(viewsets.ViewSet, generics.ListAPIView):
+    queryset = Service.objects.filter(active=True).order_by("name", "id")
+    serializer_class = serializers.ServiceSerializer
+    permission_classes = [AllowAny]
