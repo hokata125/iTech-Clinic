@@ -15,6 +15,7 @@ from .models import (
     Doctor,
     Specialty,
     Prescription,
+    Medicine,
     TestResult,
     DoctorSchedule,
     Patient,
@@ -286,13 +287,15 @@ class AppointmentSerializer(ModelSerializer):
             "diagnosis",
             "updated_at",
         ]
+        read_only_fields = [
+            "id",
+            "user",
+            "status",
+            "symptoms",
+            "diagnosis",
+            "updated_at",
+        ]
         extra_kwargs = {
-            "id": {"read_only": True},
-            "user": {"read_only": True},
-            "status": {"read_only": True},
-            "symptoms": {"read_only": True},
-            "diagnosis": {"read_only": True},
-            "updated_at": {"read_only": True},
             "doctor": {"write_only": True},
         }
 
@@ -432,9 +435,65 @@ class AppointmentServiceSerializer(ModelSerializer):
 
 
 class PrescriptionSerializer(ModelSerializer):
+    quantity = serializers.IntegerField(min_value=1)
+
     class Meta:
         model = Prescription
-        fields = ["id", "status", "created_at"]
+        fields = [
+            "id",
+            "created_at",
+            "medicine",
+            "quantity",
+            "unit_price",
+            "instruction",
+        ]
+        read_only_fields = ["id", "created_at", "unit_price"]
+        extra_kwargs = {
+            "medicine": {"required": True},
+            "instruction": {
+                "required": True,
+                "allow_blank": False,
+                "allow_null": False,
+            },
+        }
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        data["medicine"] = {"id": instance.medicine_id, "name": instance.medicine.name}
+        return data
+
+    def create(self, validated_data):
+        appointment = self.context.get("appointment")
+        if appointment.status != Appointment.AppointmentStatus.PENDING:
+            raise serializers.ValidationError(
+                {"err": "Chỉ được kê thuốc khi lịch đang khám."}
+            )
+
+        medicine = (
+            Medicine.objects.select_for_update()
+            .filter(id=validated_data.get("medicine").id)
+            .first()
+        )
+        if not medicine or not medicine.active:
+            raise serializers.ValidationError("Không tìm thấy thuốc")
+
+        if medicine.expired < timezone.localdate():
+            raise serializers.ValidationError("Thuốc đã hết hạn")
+
+        quantity = validated_data.get("quantity")
+        if quantity > medicine.stock:
+            raise serializers.ValidationError("Không đủ số lượng tồn kho")
+
+        medicine.stock -= quantity
+        medicine.save()
+
+        return Prescription.objects.create(
+            appointment=appointment,
+            medicine=medicine,
+            quantity=quantity,
+            unit_price=medicine.unit_price,
+            instruction=validated_data.get("instruction"),
+        )
 
 
 class AppointmentDetailSerializer(AppointmentSerializer):
@@ -453,7 +512,7 @@ class AppointmentDetailSerializer(AppointmentSerializer):
             return data
         # Chưa khám xong: bác sĩ phụ trách vẫn xem được đầy đủ
         request = self.context.get("request")
-        if request and instance.doctor_id == request.user.id:
+        if request and instance.doctor.user_id == request.user.id:
             if instance.diagnosis_id is not None:
                 data["diagnosis"] = DiseaseSerializer(instance.diagnosis).data
             return data

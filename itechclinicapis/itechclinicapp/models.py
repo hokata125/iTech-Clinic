@@ -108,20 +108,9 @@ class Appointment(BaseModel):
 
 
 class Prescription(BaseModel):
-    class PrescriptionStatus(models.TextChoices):
-        PENDING = "PENDING", "Đang chờ xác nhận"
-        PAID = "PAID", "Đã thanh toán"
-        DISPENSED = "DISPENSED", "Đã phân phát"
-
     appointment = models.ForeignKey(
         Appointment, on_delete=models.PROTECT, related_name="prescriptions"
     )
-    status = models.CharField(
-        max_length=20,
-        choices=PrescriptionStatus.choices,
-        default=PrescriptionStatus.PENDING,
-    )
-
     medicine = models.ForeignKey("Medicine", on_delete=models.PROTECT, default=1)
     quantity = models.IntegerField(null=False, default=1)
     unit_price = models.DecimalField(max_digits=10, decimal_places=2)

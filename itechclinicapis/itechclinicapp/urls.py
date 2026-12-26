@@ -3,7 +3,7 @@ from rest_framework.routers import DefaultRouter
 from itechclinicapp import views
 
 r = DefaultRouter()
-r.register("users", views.UserViewSet)
+r.register("users", views.UserViewSet, basename="user")
 r.register("services", views.ServiceViewSet, basename="service")
 r.register("appointments", views.AppointmentViewSet, basename="appointment")
 r.register(
@@ -11,11 +11,11 @@ r.register(
     views.AppointmentServiceViewSet,
     basename="appointment-service",
 )
-r.register("doctor/schedules", views.DoctorScheduleViewSet, basename="doctor-schedules")
+r.register("doctor/schedules", views.DoctorScheduleViewSet, basename="doctor-schedule")
 r.register(
     "doctor/appointments",
     views.DoctorAppointmentViewSet,
-    basename="doctor-appointments",
+    basename="doctor-appointment",
 )
 
 urlpatterns = [
