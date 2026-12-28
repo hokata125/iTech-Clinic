@@ -107,6 +107,27 @@ class Appointment(BaseModel):
     # Luồng: patient đặt appointment -> doctor tạo appointmentservice dựa vào appointment -> tạo test result dựa vào appointment service -> doctor sửa diagnosis dựa vào result ở appointmentservice
 
 
+class Payment(BaseModel):
+    class PaymentStatus(models.TextChoices):
+        PENDING = "PENDING", "Chờ thanh toán"
+        PAID = "PAID", "Đã thanh toán"
+
+    appointment = models.OneToOneField(
+        Appointment, on_delete=models.PROTECT, related_name="payment"
+    )
+    status = models.CharField(
+        max_length=10,
+        choices=PaymentStatus.choices,
+        default=PaymentStatus.PENDING,
+    )
+    total_amount = models.DecimalField(max_digits=14, decimal_places=2)
+    payment_code = models.CharField(max_length=32, unique=True)
+    sepay_transaction_id = models.PositiveBigIntegerField(
+        null=True, blank=True, unique=True
+    )
+    paid_at = models.DateTimeField(null=True, blank=True)
+
+
 class Prescription(BaseModel):
     appointment = models.ForeignKey(
         Appointment, on_delete=models.PROTECT, related_name="prescriptions"
