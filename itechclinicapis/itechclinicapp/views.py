@@ -86,7 +86,11 @@ class DoctorAppointmentViewSet(
         queryset = Appointment.objects.filter(
             active=True, doctor__user=self.request.user
         )
-        if self.action in ("partial_update", "add_appointment_service"):
+        if self.action in (
+            "partial_update",
+            "add_appointment_service",
+            "add_prescription",
+        ):
             return queryset.select_for_update()
         if self.action == "retrieve":
             return queryset.select_related(
@@ -94,7 +98,7 @@ class DoctorAppointmentViewSet(
             ).prefetch_related(
                 "services__service",
                 "services__test_result__tested_by__user",
-                "prescriptions",
+                "prescriptions__medicine",
             )
         return queryset.select_related("user").order_by("-start", "-id")
 
@@ -116,12 +120,28 @@ class DoctorAppointmentViewSet(
     @action(
         detail=True,
         methods=["post"],
-        url_path="appointment-service",
+        url_path="appointment-services",
         serializer_class=serializers.AppointmentServiceSerializer,
         http_method_names=["post", "options"],
     )
     @transaction.atomic
     def add_appointment_service(self, request, pk=None):
+        appointment = self.get_object()
+        serializer = self.get_serializer(
+            data=request.data, context={"request": request, "appointment": appointment}
+        )
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(serializer.data, status=status.HTTP_201_CREATED)
+
+    @action(
+        detail=True,
+        methods=["post"],
+        url_path="prescriptions",
+        serializer_class=serializers.PrescriptionSerializer,
+    )
+    @transaction.atomic
+    def add_prescription(self, request, pk=None):
         appointment = self.get_object()
         serializer = self.get_serializer(
             data=request.data, context={"request": request, "appointment": appointment}
