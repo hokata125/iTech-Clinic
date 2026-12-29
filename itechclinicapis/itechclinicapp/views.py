@@ -297,7 +297,7 @@ class AppointmentViewSet(
 
 
 class ServiceViewSet(viewsets.ViewSet, generics.ListAPIView, generics.RetrieveAPIView):
-    queryset = Service.objects.filter(active=True)
+    queryset = Service.objects.filter(active=True).order_by("name", "id")
     serializer_class = serializers.ServiceSerializer
     pagination_class = paginators.ServicePaginator
     permission_classes = [AllowAny]
@@ -308,7 +308,7 @@ class ServiceViewSet(viewsets.ViewSet, generics.ListAPIView, generics.RetrieveAP
 class SpecialtyViewSet(
     viewsets.ViewSet, generics.ListAPIView, generics.RetrieveAPIView
 ):
-    queryset = Specialty.objects.filter(active=True)
+    queryset = Specialty.objects.filter(active=True).order_by("name", "id")
     serializer_class = serializers.SpecialtySerializer
     pagination_class = paginators.SpecialtyPaginator
     permission_classes = [AllowAny]
@@ -317,10 +317,14 @@ class SpecialtyViewSet(
 
 
 class DoctorViewSet(viewsets.ViewSet, generics.ListAPIView, generics.RetrieveAPIView):
-    queryset = Doctor.objects.filter(
-        user__is_active=True,
-        user__role=User.UserRole.DOCTOR,
-    ).select_related("user", "specialty")
+    queryset = (
+        Doctor.objects.filter(
+            user__is_active=True,
+            user__role=User.UserRole.DOCTOR,
+        )
+        .select_related("user", "specialty")
+        .order_by("user__first_name", "user__last_name", "user_id")
+    )
     serializer_class = serializers.PublicDoctorSerializer
     pagination_class = paginators.DoctorPaginator
     permission_classes = [AllowAny]
