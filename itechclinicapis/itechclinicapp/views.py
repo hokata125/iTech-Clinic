@@ -2,7 +2,7 @@ from datetime import timezone
 
 from django.utils import timezone
 from django.db import transaction
-from rest_framework import parsers, viewsets, generics, status
+from rest_framework import filters, parsers, viewsets, generics, status
 from rest_framework.decorators import action
 from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -13,8 +13,10 @@ from itechclinicapp import paginators, serializers
 from .models import (
     Appointment,
     AppointmentService,
+    Doctor,
     DoctorSchedule,
     Service,
+    Specialty,
     User,
 )
 from .perms import IsDoctor
@@ -239,7 +241,7 @@ class AppointmentViewSet(
         if self.action == "retrieve":
             return serializers.AppointmentDetailSerializer
         if self.action == "get_invoice":
-            return serializers.PaymentSerializer
+            return serializers.PaymentInvoiceSerializer
         return serializers.AppointmentSerializer
 
     def create(self, request):
@@ -294,7 +296,41 @@ class AppointmentViewSet(
         )
 
 
-class ServiceViewSet(viewsets.ViewSet, generics.ListAPIView):
+class ServiceViewSet(viewsets.ViewSet, generics.ListAPIView, generics.RetrieveAPIView):
     queryset = Service.objects.filter(active=True).order_by("name", "id")
     serializer_class = serializers.ServiceSerializer
+    pagination_class = paginators.ServicePaginator
     permission_classes = [AllowAny]
+    filter_backends = [filters.SearchFilter]
+    search_fields = ["name"]
+
+
+class SpecialtyViewSet(
+    viewsets.ViewSet, generics.ListAPIView, generics.RetrieveAPIView
+):
+    queryset = Specialty.objects.filter(active=True).order_by("name", "id")
+    serializer_class = serializers.SpecialtySerializer
+    pagination_class = paginators.SpecialtyPaginator
+    permission_classes = [AllowAny]
+    filter_backends = [filters.SearchFilter]
+    search_fields = ["name"]
+
+
+class DoctorViewSet(viewsets.ViewSet, generics.ListAPIView, generics.RetrieveAPIView):
+    queryset = (
+        Doctor.objects.filter(
+            user__is_active=True,
+            user__role=User.UserRole.DOCTOR,
+        )
+        .select_related("user", "specialty")
+        .order_by("user__first_name", "user__last_name", "user_id")
+    )
+    serializer_class = serializers.PublicDoctorSerializer
+    pagination_class = paginators.DoctorPaginator
+    permission_classes = [AllowAny]
+    filter_backends = [DjangoFilterBackend]
+    filterset_fields = {
+        "user__first_name": ["icontains"],
+        "user__last_name": ["icontains"],
+        "specialty_id": ["exact"],
+    }

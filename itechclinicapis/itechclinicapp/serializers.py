@@ -8,6 +8,7 @@ from uuid import uuid4
 from PIL import Image
 from rest_framework import serializers
 from rest_framework.serializers import ModelSerializer
+from . import utils
 from .models import (
     User,
     AppointmentService,
@@ -281,6 +282,22 @@ class PaymentSerializer(ModelSerializer):
         read_only_fields = fields
 
 
+class PaymentInvoiceSerializer(PaymentSerializer):
+    qr_url = serializers.SerializerMethodField()
+
+    class Meta(PaymentSerializer.Meta):
+        fields = PaymentSerializer.Meta.fields + ("qr_url",)
+
+    def get_qr_url(self, payment):
+        if payment.status != Payment.PaymentStatus.PENDING:
+            return None
+
+        return utils.build_sepay_qr_url(
+            total_amount=payment.total_amount,
+            payment_code=payment.payment_code,
+        )
+
+
 class SpecialtySerializer(ModelSerializer):
     class Meta:
         model = Specialty
@@ -304,6 +321,29 @@ class DoctorSerializer(ModelSerializer):
             "id": instance.specialty.pk,
             "name": instance.specialty.name,
         }
+        return data
+
+
+class PublicDoctorSerializer(DoctorSerializer):
+    id = serializers.IntegerField(source="user_id", read_only=True)
+    first_name = serializers.CharField(source="user.first_name", read_only=True)
+    last_name = serializers.CharField(source="user.last_name", read_only=True)
+    avatar = serializers.CharField(
+        source="user.avatar", read_only=True, allow_null=True
+    )
+
+    class Meta(DoctorSerializer.Meta):
+        fields = DoctorSerializer.Meta.fields + [
+            "id",
+            "first_name",
+            "last_name",
+            "avatar",
+        ]
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        if instance.user.avatar:
+            data["avatar"] = instance.user.avatar.url
         return data
 
 
