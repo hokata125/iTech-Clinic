@@ -20,8 +20,9 @@ from .models import (
     Specialty,
     User,
     Prescription,
+    TestResult,
 )
-from .perms import IsDoctor, AppointmentOwner
+from .perms import IsDoctor, AppointmentOwner, TestResultOwner
 
 
 class UserViewSet(viewsets.ViewSet, generics.CreateAPIView):
@@ -352,3 +353,41 @@ class DoctorViewSet(viewsets.ViewSet, generics.ListAPIView, generics.RetrieveAPI
         "user__last_name": ["icontains"],
         "specialty_id": ["exact"],
     }
+
+
+class TestResultViewSet(
+    viewsets.ViewSet,
+    generics.ListAPIView,
+    generics.RetrieveAPIView,
+):
+    serializer_class = serializers.PatientTestResultSerializer
+    pagination_class = paginators.TestResultPaginator
+    permission_classes = [TestResultOwner]
+    filter_backends = [DjangoFilterBackend]
+    filterset_fields = {
+        "created_at": ["date", "date__gte", "date__lte"],
+        "appointment_service__service": ["exact"],
+        "appointment_service__appointment": ["exact"],
+    }
+
+    def get_queryset(self):
+        query = TestResult.objects.filter(
+            active=True,
+            appointment_service__active=True,
+            appointment_service__appointment__active=True,
+        ).select_related(
+            "tested_by__user",
+            "appointment_service__service",
+            "appointment_service__appointment__user",
+            "appointment_service__appointment__doctor__user",
+        )
+        if self.action == "list":
+            query = query.filter(
+                appointment_service__appointment__user=self.request.user
+            )
+        elif self.action == "retrieve":
+            query = query.select_related(
+                "appointment_service__appointment__doctor__specialty",
+                "appointment_service__appointment__diagnosis",
+            )
+        return query.order_by("-created_at", "-id")

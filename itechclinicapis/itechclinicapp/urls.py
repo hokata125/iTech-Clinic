@@ -19,6 +19,7 @@ r.register(
     views.DoctorAppointmentViewSet,
     basename="doctor-appointment",
 )
+r.register("test-results", views.TestResultViewSet, basename="test-result")
 
 urlpatterns = [
     path("", include(r.urls)),
