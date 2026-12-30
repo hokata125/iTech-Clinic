@@ -522,49 +522,6 @@ class TestResultSerializer(ModelSerializer):
         return data
 
 
-class PatientTestResultSerializer(TestResultSerializer):
-    def to_representation(self, instance):
-        data = super().to_representation(instance)
-        appointment_service = instance.appointment_service
-        appointment = appointment_service.appointment
-        doctor = appointment.doctor
-        data["service"] = {
-            "id": appointment_service.service_id,
-            "name": appointment_service.service.name,
-        }
-        data["appointment"] = {
-            "id": appointment.pk,
-            "start": timezone.localdate(appointment.start),
-            "status": appointment.status,
-            "doctor": {
-                "id": doctor.user.pk,
-                "first_name": doctor.user.first_name,
-                "last_name": doctor.user.last_name,
-            },
-        }
-        if appointment.status != Appointment.AppointmentStatus.COMPLETED:
-            data["conclusion"] = None
-        return data
-
-
-class PatientTestResultDetailSerializer(PatientTestResultSerializer):
-    def to_representation(self, instance):
-        data = super().to_representation(instance)
-        appointment = instance.appointment_service.appointment
-        data["appointment"]["reason"] = appointment.reason
-        data["appointment"]["symptoms"] = appointment.symptoms
-        data["appointment"]["doctor"]["specialty"] = appointment.doctor.specialty
-        data["appointment"]["diagnosis"] = None
-        if (
-            appointment.status == Appointment.AppointmentStatus.COMPLETED
-            and appointment.diagnosis
-        ):
-            data["appointment"]["diagnosis"] = DiseaseSerializer(
-                appointment.diagnosis
-            ).data
-        return data
-
-
 class AppointmentServiceSerializer(ModelSerializer):
     test_result = TestResultSerializer(read_only=True, allow_null=True)
 
