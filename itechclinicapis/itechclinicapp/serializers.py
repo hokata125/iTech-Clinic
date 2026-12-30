@@ -632,7 +632,11 @@ class PrescriptionSerializer(ModelSerializer):
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
-        data["medicine"] = {"id": instance.medicine_id, "name": instance.medicine.name}
+        data["medicine"] = {
+            "id": instance.medicine_id,
+            "name": instance.medicine.name,
+            "unit": instance.medicine.unit,
+        }
         return data
 
     def create(self, validated_data):
