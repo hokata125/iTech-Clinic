@@ -1,5 +1,6 @@
 from datetime import timezone
 
+from django.db.models import Prefetch
 from django.utils import timezone
 from django.db import transaction
 from rest_framework import parsers, viewsets, generics, status
@@ -16,8 +17,9 @@ from .models import (
     DoctorSchedule,
     Service,
     User,
+    Prescription,
 )
-from .perms import IsDoctor
+from .perms import IsDoctor, AppointmentOwner
 
 
 class UserViewSet(viewsets.ViewSet, generics.CreateAPIView):
@@ -190,23 +192,34 @@ class AppointmentViewSet(
     generics.CreateAPIView,
 ):
     pagination_class = paginators.AppointmentPaginator
-    permission_classes = [IsAuthenticated]
+    filter_backends = [DjangoFilterBackend]
+    filterset_fields = {"status"}
 
     def get_queryset(self):
-        query = Appointment.objects.filter(
-            active=True, user=self.request.user
-        ).select_related("user", "doctor__user", "doctor__specialty", "diagnosis")
+        query = Appointment.objects.filter(active=True).select_related(
+            "user", "doctor__user", "doctor__specialty", "diagnosis"
+        )
 
-        if self.action == "retrieve":
-            return query.prefetch_related(
-                "services__service",
-                "services__test_result__tested_by__user",
-                "prescriptions__medicine",
+        if self.action == "list":
+            query = query.filter(user=self.request.user)
+        elif self.action == "retrieve":
+            query = query.prefetch_related(
+                Prefetch(
+                    "services",
+                    queryset=AppointmentService.objects.filter(
+                        active=True
+                    ).select_related(
+                        "service",
+                        "test_result__tested_by__user",
+                    ),
+                ),
+                Prefetch(
+                    "prescriptions",
+                    queryset=Prescription.objects.filter(active=True).select_related(
+                        "medicine",
+                    ),
+                ),
             )
-
-        status_param = self.request.query_params.get("status")
-        if status_param:
-            query = query.filter(status=status_param)
 
         return query.order_by("-start")
 
@@ -214,6 +227,11 @@ class AppointmentViewSet(
         if self.action == "retrieve":
             return serializers.AppointmentDetailSerializer
         return serializers.AppointmentSerializer
+
+    def get_permissions(self):
+        if self.action == "create":
+            return [IsAuthenticated()]
+        return [AppointmentOwner()]
 
     def create(self, request):
         serializer = self.get_serializer(data=request.data)
