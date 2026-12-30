@@ -1,5 +1,6 @@
 import re
 import nh3
+from django.conf import settings
 from django.db import transaction
 from django.db.models import F, Sum
 from django.utils import timezone
@@ -296,6 +297,63 @@ class PaymentInvoiceSerializer(PaymentSerializer):
             total_amount=payment.total_amount,
             payment_code=payment.payment_code,
         )
+
+
+class SePayWebhookSerializer(serializers.Serializer):
+    id = serializers.IntegerField(min_value=1)
+    accountNumber = serializers.CharField()
+    code = serializers.CharField(max_length=32, allow_null=True, allow_blank=True)
+    transferType = serializers.ChoiceField(choices=["in", "out"])
+    transferAmount = serializers.IntegerField(min_value=1)
+
+    def validate(self, attrs):
+        if attrs["transferType"] != "in":
+            raise serializers.ValidationError("Chỉ xử lý giao dịch tiền vào.")
+
+        if attrs["accountNumber"] != settings.SEPAY_ACCOUNT_NUMBER:
+            raise serializers.ValidationError("Tài khoản nhận tiền không hợp lệ.")
+
+        if not attrs["code"]:
+            raise serializers.ValidationError("Giao dịch chưa có mã thanh toán.")
+
+        return attrs
+
+    @transaction.atomic
+    def save(self):
+        data = self.validated_data
+
+        payment = (
+            Payment.objects.select_for_update()
+            .filter(payment_code=data["code"].upper(), active=True)
+            .first()
+        )
+
+        if payment is None:
+            raise serializers.ValidationError("Không tìm thấy hóa đơn.")
+
+        if payment.total_amount != data["transferAmount"]:
+            raise serializers.ValidationError(
+                "Số tiền chuyển khoản không khớp với hóa đơn."
+            )
+
+        if payment.sepay_transaction_id == data["id"]:
+            return payment
+
+        if payment.status != Payment.PaymentStatus.PENDING:
+            raise serializers.ValidationError("Hóa đơn đã được thanh toán.")
+
+        if Payment.objects.filter(sepay_transaction_id=data["id"]).exists():
+            raise serializers.ValidationError(
+                "Giao dịch này đã được ghi nhận cho hóa đơn khác."
+            )
+
+        payment.status = Payment.PaymentStatus.PAID
+        payment.sepay_transaction_id = data["id"]
+        payment.paid_at = timezone.now()
+        payment.save(
+            update_fields=["status", "sepay_transaction_id", "paid_at", "updated_at"]
+        )
+        return payment
 
 
 class SpecialtySerializer(ModelSerializer):
