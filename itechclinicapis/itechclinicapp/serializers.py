@@ -1,11 +1,14 @@
 import re
 import nh3
 from django.db import transaction
+from django.db.models import F, Sum
 from django.utils import timezone
 from datetime import date, timedelta
+from uuid import uuid4
 from PIL import Image
 from rest_framework import serializers
 from rest_framework.serializers import ModelSerializer
+from . import utils
 from .models import (
     User,
     AppointmentService,
@@ -19,6 +22,7 @@ from .models import (
     TestResult,
     DoctorSchedule,
     Patient,
+    Payment,
 )
 
 
@@ -187,8 +191,10 @@ class DoctorAppointmentUpdateSerializer(ModelSerializer):
         return value
 
     def validate_status(self, value):
-        statuses = Appointment.AppointmentStatus
-        if self.instance.status != statuses.SCHEDULED or value != statuses.PENDING:
+        if (
+            self.instance.status != Appointment.AppointmentStatus.SCHEDULED
+            or value != Appointment.AppointmentStatus.PENDING
+        ):
             raise serializers.ValidationError(
                 "Bác sĩ chỉ được chuyển lịch từ 'Đã đặt lịch' sang 'Đang khám'."
             )
@@ -204,6 +210,92 @@ class DoctorAppointmentUpdateSerializer(ModelSerializer):
                 "Chỉ được ghi nhận triệu chứng hoặc chẩn đoán khi lịch đang khám."
             )
         return attrs
+
+
+class AppointmentCompleteSerializer(serializers.Serializer):
+    def validate(self, attrs):
+        appointment = self.context["appointment"]
+
+        if appointment.status == Appointment.AppointmentStatus.COMPLETED:
+            if not hasattr(appointment, "payment"):
+                raise serializers.ValidationError(
+                    "Lịch đã hoàn tất nhưng chưa có hóa đơn."
+                )
+        elif appointment.status != Appointment.AppointmentStatus.PENDING:
+            raise serializers.ValidationError("Chỉ được kết thúc lượt đang khám.")
+
+        return attrs
+
+    def create(self, validated_data):
+        appointment = self.context["appointment"]
+
+        if appointment.status == Appointment.AppointmentStatus.COMPLETED:
+            return appointment.payment
+
+        service_total = appointment.services.filter(active=True).aggregate(
+            total=Sum("price", default=0)
+        )["total"]
+        medicine_total = appointment.prescriptions.filter(active=True).aggregate(
+            total=Sum(F("quantity") * F("unit_price"), default=0)
+        )["total"]
+        total_amount = service_total + medicine_total
+
+        if total_amount < 0:
+            raise serializers.ValidationError("Tổng tiền không được âm.")
+
+        paid_at = timezone.now() if total_amount == 0 else None
+        payment, _ = Payment.objects.get_or_create(
+            appointment=appointment,
+            defaults={
+                "status": (
+                    Payment.PaymentStatus.PAID
+                    if paid_at
+                    else Payment.PaymentStatus.PENDING
+                ),
+                "total_amount": total_amount,
+                "payment_code": f"DH{uuid4().hex[:20].upper()}",
+                "paid_at": paid_at,
+            },
+        )
+
+        appointment.status = Appointment.AppointmentStatus.COMPLETED
+        appointment.save(update_fields=["status", "updated_at"])
+        return payment
+
+
+class PaymentSerializer(ModelSerializer):
+    appointment_status = serializers.CharField(
+        source="appointment.status", read_only=True
+    )
+
+    class Meta:
+        model = Payment
+        fields = (
+            "id",
+            "appointment",
+            "appointment_status",
+            "status",
+            "total_amount",
+            "payment_code",
+            "paid_at",
+        )
+        read_only_fields = fields
+
+
+class PaymentInvoiceSerializer(PaymentSerializer):
+    qr_url = serializers.SerializerMethodField()
+
+    class Meta(PaymentSerializer.Meta):
+        fields = PaymentSerializer.Meta.fields + ("qr_url",)
+
+    def get_qr_url(self, payment):
+        if payment.status != Payment.PaymentStatus.PENDING:
+            return None
+
+        return utils.build_sepay_qr_url(
+            total_amount=payment.total_amount,
+            payment_code=payment.payment_code,
+        )
 
 
 class SpecialtySerializer(ModelSerializer):
@@ -229,6 +321,29 @@ class DoctorSerializer(ModelSerializer):
             "id": instance.specialty.pk,
             "name": instance.specialty.name,
         }
+        return data
+
+
+class PublicDoctorSerializer(DoctorSerializer):
+    id = serializers.IntegerField(source="user_id", read_only=True)
+    first_name = serializers.CharField(source="user.first_name", read_only=True)
+    last_name = serializers.CharField(source="user.last_name", read_only=True)
+    avatar = serializers.CharField(
+        source="user.avatar", read_only=True, allow_null=True
+    )
+
+    class Meta(DoctorSerializer.Meta):
+        fields = DoctorSerializer.Meta.fields + [
+            "id",
+            "first_name",
+            "last_name",
+            "avatar",
+        ]
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        if instance.user.avatar:
+            data["avatar"] = instance.user.avatar.url
         return data
 
 

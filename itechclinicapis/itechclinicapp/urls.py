@@ -5,6 +5,8 @@ from itechclinicapp import views
 r = DefaultRouter()
 r.register("users", views.UserViewSet, basename="user")
 r.register("services", views.ServiceViewSet, basename="service")
+r.register("specialties", views.SpecialtyViewSet, basename="specialty")
+r.register("doctors", views.DoctorViewSet, basename="doctor")
 r.register("appointments", views.AppointmentViewSet, basename="appointment")
 r.register(
     "appointment-services",

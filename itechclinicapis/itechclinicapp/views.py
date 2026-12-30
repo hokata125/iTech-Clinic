@@ -3,9 +3,9 @@ from datetime import timezone
 from django.db.models import Prefetch
 from django.utils import timezone
 from django.db import transaction
-from rest_framework import parsers, viewsets, generics, status
+from rest_framework import filters, parsers, viewsets, generics, status
 from rest_framework.decorators import action
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from django_filters.rest_framework import DjangoFilterBackend
@@ -14,8 +14,10 @@ from itechclinicapp import paginators, serializers
 from .models import (
     Appointment,
     AppointmentService,
+    Doctor,
     DoctorSchedule,
     Service,
+    Specialty,
     User,
     Prescription,
 )
@@ -30,6 +32,7 @@ class UserViewSet(viewsets.ViewSet, generics.CreateAPIView):
 
     @action(
         methods=["get", "patch"],
+        http_method_names=["get", "patch"],
         url_path="current-user",
         detail=False,
         permission_classes=[IsAuthenticated],
@@ -92,6 +95,7 @@ class DoctorAppointmentViewSet(
             "partial_update",
             "add_appointment_service",
             "add_prescription",
+            "complete_appointment",
         ):
             return queryset.select_for_update()
         if self.action == "retrieve":
@@ -122,9 +126,31 @@ class DoctorAppointmentViewSet(
     @action(
         detail=True,
         methods=["post"],
+        http_method_names=["post"],
+        url_path="complete",
+        serializer_class=serializers.AppointmentCompleteSerializer,
+    )
+    @transaction.atomic
+    def complete_appointment(self, request, pk=None):
+        appointment = self.get_object()
+        serializer = self.get_serializer(
+            data=request.data,
+            context={"appointment": appointment},
+        )
+        serializer.is_valid(raise_exception=True)
+        payment = serializer.save()
+
+        return Response(
+            serializers.PaymentSerializer(payment).data,
+            status=status.HTTP_200_OK,
+        )
+
+    @action(
+        detail=True,
+        methods=["post"],
+        http_method_names=["post"],
         url_path="appointment-services",
         serializer_class=serializers.AppointmentServiceSerializer,
-        http_method_names=["post", "options"],
     )
     @transaction.atomic
     def add_appointment_service(self, request, pk=None):
@@ -139,6 +165,7 @@ class DoctorAppointmentViewSet(
     @action(
         detail=True,
         methods=["post"],
+        http_method_names=["post"],
         url_path="prescriptions",
         serializer_class=serializers.PrescriptionSerializer,
     )
@@ -169,6 +196,7 @@ class AppointmentServiceViewSet(viewsets.ViewSet, generics.GenericAPIView):
 
     @action(
         methods=["post"],
+        http_method_names=["post"],
         detail=True,
         url_path="results",
         serializer_class=serializers.TestResultSerializer,
@@ -189,7 +217,6 @@ class AppointmentViewSet(
     viewsets.ViewSet,
     generics.ListAPIView,
     generics.RetrieveAPIView,
-    generics.CreateAPIView,
 ):
     pagination_class = paginators.AppointmentPaginator
     filter_backends = [DjangoFilterBackend]
@@ -226,6 +253,8 @@ class AppointmentViewSet(
     def get_serializer_class(self):
         if self.action == "retrieve":
             return serializers.AppointmentDetailSerializer
+        if self.action == "get_invoice":
+            return serializers.PaymentInvoiceSerializer
         return serializers.AppointmentSerializer
 
     def get_permissions(self):
@@ -239,7 +268,28 @@ class AppointmentViewSet(
         serializer.save(user=request.user)
         return Response(serializer.data, status=status.HTTP_201_CREATED)
 
-    @action(methods=["patch"], url_path="cancel", detail=True)
+    @action(
+        detail=True,
+        methods=["get"],
+        http_method_names=["get"],
+        url_path="invoice",
+    )
+    def get_invoice(self, request, pk=None):
+        appointment = self.get_object()
+        payment = getattr(appointment, "payment", None)
+
+        if payment is None or not payment.active:
+            raise NotFound("Không tìm thấy hóa đơn cho lịch khám này.")
+
+        serializer = self.get_serializer(payment)
+        return Response(serializer.data, status=status.HTTP_200_OK)
+
+    @action(
+        detail=True,
+        methods=["patch"],
+        http_method_names=["patch"],
+        url_path="cancel",
+    )
     def cancel(self, request, pk):
         appointment = self.get_object()
         now = timezone.now()
@@ -264,7 +314,41 @@ class AppointmentViewSet(
         )
 
 
-class ServiceViewSet(viewsets.ViewSet, generics.ListAPIView):
+class ServiceViewSet(viewsets.ViewSet, generics.ListAPIView, generics.RetrieveAPIView):
     queryset = Service.objects.filter(active=True).order_by("name", "id")
     serializer_class = serializers.ServiceSerializer
+    pagination_class = paginators.ServicePaginator
     permission_classes = [AllowAny]
+    filter_backends = [filters.SearchFilter]
+    search_fields = ["name"]
+
+
+class SpecialtyViewSet(
+    viewsets.ViewSet, generics.ListAPIView, generics.RetrieveAPIView
+):
+    queryset = Specialty.objects.filter(active=True).order_by("name", "id")
+    serializer_class = serializers.SpecialtySerializer
+    pagination_class = paginators.SpecialtyPaginator
+    permission_classes = [AllowAny]
+    filter_backends = [filters.SearchFilter]
+    search_fields = ["name"]
+
+
+class DoctorViewSet(viewsets.ViewSet, generics.ListAPIView, generics.RetrieveAPIView):
+    queryset = (
+        Doctor.objects.filter(
+            user__is_active=True,
+            user__role=User.UserRole.DOCTOR,
+        )
+        .select_related("user", "specialty")
+        .order_by("user__first_name", "user__last_name", "user_id")
+    )
+    serializer_class = serializers.PublicDoctorSerializer
+    pagination_class = paginators.DoctorPaginator
+    permission_classes = [AllowAny]
+    filter_backends = [DjangoFilterBackend]
+    filterset_fields = {
+        "user__first_name": ["icontains"],
+        "user__last_name": ["icontains"],
+        "specialty_id": ["exact"],
+    }

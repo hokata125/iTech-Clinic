@@ -93,6 +93,8 @@ cloudinary.config(
 
 CLIENT_ID = os.getenv("CLIENT_ID")
 CLIENT_SECRET = os.getenv("CLIENT_SECRET")
+SEPAY_BANK_CODE = os.getenv("SEPAY_BANK_CODE")
+SEPAY_ACCOUNT_NUMBER = os.getenv("SEPAY_ACCOUNT_NUMBER")
 
 AUTH_PASSWORD_VALIDATORS = [
     {
