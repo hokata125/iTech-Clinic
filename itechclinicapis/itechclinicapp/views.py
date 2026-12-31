@@ -1,7 +1,7 @@
 from datetime import timezone
 
 from django.conf import settings
-from django.db.models import Prefetch
+from django.db.models import Prefetch, Q
 from django.utils import timezone
 from django.db import transaction
 from rest_framework import filters, parsers, viewsets, generics, status
@@ -22,7 +22,7 @@ from .models import (
     User,
     Prescription,
 )
-from .perms import IsDoctor, AppointmentOwner
+from .perms import IsDoctor, AppointmentOwner, AppointmentRelatedPerson
 
 
 class UserViewSet(viewsets.ViewSet, generics.CreateAPIView):
@@ -225,8 +225,16 @@ class AppointmentViewSet(
 
     def get_queryset(self):
         query = Appointment.objects.filter(active=True).select_related(
-            "user", "doctor__user", "doctor__specialty", "diagnosis"
+            "user", "doctor__user"
         )
+
+        if self.action == "chat_rooms":
+            user = self.request.user
+            if user.role == User.UserRole.DOCTOR:
+                return query.filter(Q(user=user) | Q(doctor__user=user))
+            return query.filter(user=user)
+
+        query = query.select_related("doctor__specialty", "diagnosis")
 
         if self.action == "list":
             query = query.filter(user=self.request.user)
@@ -261,6 +269,8 @@ class AppointmentViewSet(
     def get_permissions(self):
         if self.action == "create":
             return [IsAuthenticated()]
+        if self.action == "chat_rooms":
+            return [AppointmentRelatedPerson()]
         return [AppointmentOwner()]
 
     def create(self, request):
@@ -312,6 +322,24 @@ class AppointmentViewSet(
         appointment.refresh_from_db(fields=["status", "updated_at"])
         return Response(
             self.get_serializer(appointment).data, status=status.HTTP_200_OK
+        )
+
+    @action(
+        methods=["post"],
+        http_method_names=["post"],
+        url_path="chat-rooms",
+        detail=True,
+    )
+    def chat_rooms(self, request, pk=None):
+        appointment = self.get_object()
+        channel_id = utils.get_or_create_chatroom(appointment)
+        return Response(
+            {
+                "message": "Phòng chat đã được tạo",
+                "stream_channel_id": channel_id,
+                "stream_channel_type": "messaging",
+            },
+            status=status.HTTP_201_CREATED,
         )
 
 
@@ -382,3 +410,27 @@ class SePayWebhookViewSet(generics.CreateAPIView):
         serializer.save()
 
         return Response({"success": True}, status=status.HTTP_201_CREATED)
+
+
+class StreamViewSet(viewsets.ViewSet):
+    serializer_class = None
+
+    @action(
+        methods=["get"],
+        url_path="token",
+        detail=False,
+        permission_classes=[IsAuthenticated],
+    )
+    def token(self, request):
+        user_id = str(request.user.id)
+        token = utils.chat_client.create_token(user_id, expiration=3600)
+
+        return Response(
+            {
+                "stream_token": token,
+                "user_id": user_id,
+                "role": request.user.role,
+                "full_name": f"{request.user.first_name} {request.user.last_name}".strip(),
+            },
+            status=status.HTTP_200_OK,
+        )

@@ -4,6 +4,8 @@ from urllib.parse import urlencode
 
 from django.conf import settings
 from django.utils import timezone
+from getstream.models import ChannelInput, ChannelMemberRequest, UserRequest
+from getstream.stream import Stream
 
 
 def years_ago(years):
@@ -55,3 +57,37 @@ def verify_sepay_webhook(raw_body, timestamp, signature):
     expected_signature = f"sha256={digest}"
 
     return hmac.compare_digest(expected_signature.encode(), signature.encode())
+
+
+chat_client = Stream(
+    api_key=settings.STREAM_API_KEY, api_secret=settings.STREAM_API_SECRET
+)
+
+
+def get_or_create_chatroom(appointment):
+    channel_id = f"appointment_{appointment.id}"
+    doctor_id = str(appointment.doctor_id)
+    patient_id = str(appointment.user_id)
+    doctor_fullname = (
+        f"{appointment.doctor.user.first_name} {appointment.doctor.user.last_name}"
+    )
+    patient_fullname = f"{appointment.user.first_name} {appointment.user.last_name}"
+    chat_client.upsert_users(
+        UserRequest(id=doctor_id, name=doctor_fullname, role="user"),
+        UserRequest(id=patient_id, name=patient_fullname, role="user"),
+    )
+    channel = chat_client.chat.channel("messaging", channel_id)
+    channel.get_or_create(
+        data=ChannelInput(
+            created_by_id=doctor_id,
+            members=[
+                ChannelMemberRequest(user_id=doctor_id),
+                ChannelMemberRequest(user_id=patient_id),
+            ],
+            custom={
+                "name": f"Appointment {channel_id}",
+                "appointment_id": appointment.id,
+            },
+        )
+    )
+    return channel_id

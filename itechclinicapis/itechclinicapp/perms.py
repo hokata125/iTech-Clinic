@@ -30,3 +30,19 @@ class IsPatient(IsAuthenticated):
 class AppointmentOwner(IsAuthenticated):
     def has_object_permission(self, request, view, obj):
         return self.has_permission(request, view) and request.user == obj.user
+
+
+class AppointmentRelatedPerson(IsAuthenticated):
+    def has_object_permission(self, request, view, obj):
+        if hasattr(obj, "appointment"):
+            appointment = obj.appointment
+        else:
+            appointment = obj
+
+        return super().has_permission(request, view) and (
+            request.user == appointment.user
+            or (
+                request.user.role == User.UserRole.DOCTOR
+                and request.user == appointment.doctor.user
+            )
+        )

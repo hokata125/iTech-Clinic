@@ -19,6 +19,7 @@ r.register(
     views.DoctorAppointmentViewSet,
     basename="doctor-appointment",
 )
+r.register("stream", views.StreamViewSet, basename="stream")
 
 urlpatterns = [
     path("", include(r.urls)),
