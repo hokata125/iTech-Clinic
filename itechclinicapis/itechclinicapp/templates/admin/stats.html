@@ -29,9 +29,8 @@
         </div>
     </div>
 
-    {{ genders|json_script:"genders-data" }}
+
     {{ age_groups|json_script:"age-groups-data" }}
-    {{ services|json_script:"services-data" }}
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
     <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2"></script>
     <script>
@@ -43,13 +42,21 @@
 
         // Đọc dữ liệu stats_view gửi sang
         const readData = (id) => JSON.parse(document.getElementById(id).textContent);
-        const genders = readData("genders-data");       // [{gender: "FEMALE", total: 5}, ...]
+        const genders = [
+            {% for g in genders %}
+                {gender: "{{ g.gender|escapejs }}", total: {{ g.total }}},
+            {% endfor %}
+        ];       // [{gender: "FEMALE", total: 5}, ...]
         const ageGroups = readData("age-groups-data");  // {children: 1, young: 4, ...}
 
         // Số bệnh nhân của một giới tính, không có thì trả về 0
         const countGender = (gender) => genders.find((g) => g.gender === gender)?.total ?? 0;
 
-        const services = readData("services-data");
+        const services = [
+            {% for s in services %}
+                {name: "{{ s.name|escapejs }}", total: {{ s.total }}},
+            {% endfor %}
+        ];
 
         // Biểu đồ tròn: giới tính
         new Chart(document.getElementById("gender-chart"), {
