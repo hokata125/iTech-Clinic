@@ -94,11 +94,11 @@ class MyAdminSite(admin.AdminSite):
             elderly=Count("id", filter=Q(dob__lte=d60)),
         )
 
-        genders = list(
+        genders = (
             patients.values("gender").annotate(total=Count("id")).order_by("gender")
         )
 
-        services = list(
+        services = (
             Service.objects.annotate(
                 total=Count(
                     "appointmentservice",
