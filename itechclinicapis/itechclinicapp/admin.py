@@ -1,11 +1,55 @@
+from datetime import timedelta, time, datetime
+
 from django.contrib import admin
 from django.db.models import Count, Q
 from django.template.response import TemplateResponse
 from django.urls import path, reverse
 
+from django import forms
+from django.utils import timezone
+
 from . import models
-from .models import User, Appointment, Service
-from .utils import years_ago
+from .models import User, Appointment, Service, Disease
+from .utils import years_ago, get_date
+
+
+def _count_diseases(from_date, to_date):
+    return (
+        Disease.objects.filter(
+            appointment__active=True,
+            appointment__status=Appointment.AppointmentStatus.COMPLETED,
+            appointment__start__gte=timezone.make_aware(
+                datetime.combine(from_date, time.min)
+            ),
+            appointment__start__lt=timezone.make_aware(
+                datetime.combine(to_date + timedelta(days=1), time.min)
+            ),
+        )
+        .annotate(visits=Count("appointment__user"))
+        .exclude(name__iexact="Chưa chẩn đoán")
+        .values("name", "visits")
+        .order_by("-visits", "name")
+    )
+
+
+class DiseaseForm(forms.ModelForm):
+    class Meta:
+        model = Disease
+        fields = "__all__"
+
+    def clean_name(self):
+        name = self.cleaned_data["name"]
+        same_name = Disease.objects.filter(name__iexact=name)
+        if same_name.exclude(pk=self.instance.pk).exists():
+            raise forms.ValidationError("Bệnh này đã tồn tại")
+        return name
+
+
+class DiseaseAdmin(admin.ModelAdmin):
+    list_display = ["id", "name", "active", "created_at", "updated_at"]
+    form = DiseaseForm
+    search_fields = ["name"]
+    list_filter = ["created_at", "active"]
 
 
 class MyAdminSite(admin.AdminSite):
@@ -50,11 +94,11 @@ class MyAdminSite(admin.AdminSite):
             elderly=Count("id", filter=Q(dob__lte=d60)),
         )
 
-        genders = list(
+        genders = (
             patients.values("gender").annotate(total=Count("id")).order_by("gender")
         )
 
-        services = list(
+        services = (
             Service.objects.annotate(
                 total=Count(
                     "appointmentservice",
@@ -67,11 +111,20 @@ class MyAdminSite(admin.AdminSite):
             .values("name", "total")
             .order_by("-total")
         )
+        today = timezone.localdate()
+
+        from_date = get_date(request.GET.get("from_date"), today - timedelta(days=29))
+        to_date = get_date(request.GET.get("to_date"), today)
+
+        diseases = _count_diseases(from_date, to_date)
         context = {
             **self.each_context(request),
             "age_groups": age_groups,
             "genders": genders,
             "services": services,
+            "to_date": to_date,
+            "from_date": from_date,
+            "diseases": diseases,
         }
         return TemplateResponse(request, "admin/stats.html", context)
 

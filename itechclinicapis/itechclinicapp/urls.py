@@ -21,6 +21,7 @@ r.register(
 )
 r.register("stream", views.StreamViewSet, basename="stream")
 
+
 urlpatterns = [
     path("", include(r.urls)),
     path("webhooks/sepay/", views.SePayWebhookViewSet.as_view(), name="sepay-webhook"),

@@ -1,5 +1,6 @@
 import hmac
 from time import time
+from datetime import date
 from urllib.parse import urlencode
 
 from django.conf import settings
@@ -57,6 +58,15 @@ def verify_sepay_webhook(raw_body, timestamp, signature):
     expected_signature = f"sha256={digest}"
 
     return hmac.compare_digest(expected_signature.encode(), signature.encode())
+
+
+# Giới hạn tìm kiếm ngày từ 1/1/2020 đến nay
+def get_date(value, default):
+    try:
+        value = date.fromisoformat(value or "")
+        return min(max(value, date(2020, 1, 1)), timezone.localdate())
+    except ValueError:
+        return default
 
 
 chat_client = Stream(
