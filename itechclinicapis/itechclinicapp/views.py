@@ -1,5 +1,6 @@
 from datetime import timezone
 
+from django.conf import settings
 from django.db.models import Prefetch
 from django.utils import timezone
 from django.db import transaction
@@ -9,7 +10,7 @@ from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from django_filters.rest_framework import DjangoFilterBackend
-from itechclinicapp import paginators, serializers
+from itechclinicapp import paginators, serializers, utils
 
 from .models import (
     Appointment,
@@ -352,3 +353,32 @@ class DoctorViewSet(viewsets.ViewSet, generics.ListAPIView, generics.RetrieveAPI
         "user__last_name": ["icontains"],
         "specialty_id": ["exact"],
     }
+
+
+class SePayWebhookViewSet(generics.CreateAPIView):
+    authentication_classes = []
+    permission_classes = [AllowAny]
+    serializer_class = serializers.SePayWebhookSerializer
+
+    def create(self, request):
+        if not settings.SEPAY_WEBHOOK_SECRET or not settings.SEPAY_ACCOUNT_NUMBER:
+            return Response(
+                {"success": False},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+
+        if not utils.verify_sepay_webhook(
+            request.body,
+            request.headers.get("X-SePay-Timestamp", ""),
+            request.headers.get("X-SePay-Signature", ""),
+        ):
+            return Response(
+                {"success": False},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+
+        return Response({"success": True}, status=status.HTTP_201_CREATED)

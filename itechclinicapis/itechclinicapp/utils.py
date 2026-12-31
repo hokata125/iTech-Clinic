@@ -1,3 +1,5 @@
+import hmac
+from time import time
 from datetime import date
 from urllib.parse import urlencode
 
@@ -34,6 +36,26 @@ def build_sepay_qr_url(total_amount, payment_code):
         }
     )
     return f"https://vietqr.app/img?{params}"
+
+
+def verify_sepay_webhook(raw_body, timestamp, signature):
+    secret = settings.SEPAY_WEBHOOK_SECRET
+    if not secret or not timestamp or not signature:
+        return False
+
+    try:
+        signed_at = int(timestamp)
+    except ValueError:
+        return False
+
+    if abs(time() - signed_at) > 300:
+        return False
+
+    message = timestamp.encode() + b"." + raw_body
+    digest = hmac.new(secret.encode(), message, "sha256").hexdigest()
+    expected_signature = f"sha256={digest}"
+
+    return hmac.compare_digest(expected_signature.encode(), signature.encode())
 
 
 # Giới hạn tìm kiếm ngày từ 1/1/2020 đến nay

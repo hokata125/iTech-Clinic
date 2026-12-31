@@ -23,4 +23,5 @@ r.register(
 
 urlpatterns = [
     path("", include(r.urls)),
+    path("webhooks/sepay/", views.SePayWebhookViewSet.as_view(), name="sepay-webhook"),
 ]
