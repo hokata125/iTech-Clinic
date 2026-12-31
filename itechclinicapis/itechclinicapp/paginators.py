@@ -19,7 +19,3 @@ class SpecialtyPaginator(pagination.PageNumberPagination):
 
 class DoctorPaginator(pagination.PageNumberPagination):
     page_size = 10
-
-
-class TestResultPaginator(pagination.PageNumberPagination):
-    page_size = 5

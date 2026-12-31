@@ -1,3 +1,4 @@
+from datetime import date
 from urllib.parse import urlencode
 
 from django.conf import settings
@@ -33,3 +34,12 @@ def build_sepay_qr_url(total_amount, payment_code):
         }
     )
     return f"https://vietqr.app/img?{params}"
+
+
+# Giới hạn tìm kiếm ngày từ 1/1/2020 đến nay
+def get_date(value, default):
+    try:
+        value = date.fromisoformat(value or "")
+        return min(max(value, date(2020, 1, 1)), timezone.localdate())
+    except ValueError:
+        return default

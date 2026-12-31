@@ -20,6 +20,13 @@
                 <canvas id="service-chart"></canvas>
             </div>
         </div>
+
+        <div style="width: 940px; max-width: 100%;">
+            <h2>Các bệnh phổ biến theo số lượt khám của bệnh nhân</h2>
+            <div id="disease-chart-box" style="position: relative; height: 350px;">
+                <canvas id="disease-chart"></canvas>
+            </div>
+        </div>
     </div>
 
     {{ genders|json_script:"genders-data" }}
@@ -68,7 +75,6 @@
             }
         });
 
-        // Biểu đồ cột: độ tuổi
         new Chart(document.getElementById("age-chart"), {
             type: "bar",
             data: {
@@ -116,7 +122,7 @@
                 }]
             },
             options: {
-                indexAxis: "y",  // xoay biểu đồ thành cột ngang
+                indexAxis: "y",
                 maintainAspectRatio: false,
                 scales: {
                     x: {
@@ -127,7 +133,7 @@
                         grid: {color: "rgba(128, 128, 128, 0.2)"}
                     },
                     y: {
-                        ticks: {autoSkip: false},  // luôn hiện đủ tên dịch vụ
+                        ticks: {autoSkip: false},
                         grid: {display: false}
                     }
                 },
@@ -139,6 +145,39 @@
                         align: "right",
                         font: {size: 14, weight: "bold"}
                     }
+                }
+            }
+        });
+
+        const diseases = [
+            {% for d in diseases %}
+                {name: "{{ d.name|escapejs }}", visits: {{ d.visits }}},
+            {% endfor %}
+        ];
+
+        document.getElementById("disease-chart-box").style.height =
+            `${Math.max(350, diseases.length * 40)}px`;
+
+        new Chart(document.getElementById("disease-chart"), {
+            type: "bar",
+            data: {
+                labels: diseases.map((d) => d.name),
+                datasets: [{
+                    label: "Số lượt khám",
+                    data: diseases.map((d) => d.visits),
+                    backgroundColor: "#257de0"
+                }]
+            },
+            options: {
+                indexAxis: "y",
+                maintainAspectRatio: false,
+                scales: {
+                    x: {beginAtZero: true, grace: "10%", ticks: {precision: 0}},
+                    y: {ticks: {autoSkip: false}, grid: {display: false}}
+                },
+                plugins: {
+                    legend: {display: false},
+                    datalabels: {color: textColor, anchor: "end", align: "right"}
                 }
             }
         });
