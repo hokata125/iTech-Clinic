@@ -133,8 +133,35 @@ admin_site = MyAdminSite()
 
 
 class AppointmentAdmin(admin.ModelAdmin):
+    list_display = ("id", "user", "doctor", "start", "status")
+    list_filter = ("status",)
+    ordering = ("status", "-start")
+    actions = ["cancel_scheduled_appointments"]
+
     def has_add_permission(self, request):
         return False
+
+    def has_change_permission(self, request, obj=None):
+        return obj is None and super().has_change_permission(request, obj)
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    @admin.action(
+        permissions=["change"],
+        description="Hủy lịch đã đặt quá giờ",
+    )
+    def cancel_scheduled_appointments(self, request, queryset):
+        appointment_status = Appointment.AppointmentStatus
+        canceled_count = queryset.filter(
+            active=True,
+            status=appointment_status.SCHEDULED,
+            start__lt=timezone.now(),
+        ).update(
+            status=appointment_status.CANCELED,
+            updated_at=timezone.now(),
+        )
+        self.message_user(request, f"Đã hủy {canceled_count} lịch.")
 
 
 admin_site.register(models.DoctorSchedule, admin.ModelAdmin)
