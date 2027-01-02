@@ -1,7 +1,8 @@
-from datetime import timedelta, time, datetime
+from datetime import timedelta, time, datetime, date
 
 from django.contrib import admin
 from django.db.models import Count, Q
+from django.db.models.aggregates import Sum
 from django.template.response import TemplateResponse
 from django.urls import path, reverse
 
@@ -9,8 +10,18 @@ from django import forms
 from django.utils import timezone
 
 from . import models
-from .models import User, Appointment, Service, Disease
-from .utils import years_ago, get_date
+from .models import User, Appointment, Service, Disease, Payment
+from .utils import years_ago, get_date, get_year
+
+_WEEKDAYS = [
+    "Thứ Hai",
+    "Thứ Ba",
+    "Thứ Tư",
+    "Thứ Năm",
+    "Thứ Sáu",
+    "Thứ Bảy",
+    "Chủ Nhật",
+]
 
 
 def _count_diseases(from_date, to_date):
@@ -30,6 +41,63 @@ def _count_diseases(from_date, to_date):
         .values("name", "visits")
         .order_by("-visits", "name")
     )
+
+
+def _paid_revenue(start, end):
+    return Payment.objects.filter(
+        active=True,
+        status=Payment.PaymentStatus.PAID,
+        paid_at__gte=timezone.make_aware(datetime.combine(start, time.min)),
+        paid_at__lt=timezone.make_aware(datetime.combine(end, time.min)),
+    )
+
+
+def _sum_revenue(start, end):
+    return _paid_revenue(start, end).aggregate(total=Sum("total_amount"))["total"] or 0
+
+
+def _revenue_by_week(day, today):
+    monday = day - timedelta(days=day.weekday())
+    days = [monday + timedelta(days=i) for i in range(7)]
+    totals = [_sum_revenue(d, d + timedelta(days=1)) for d in days]
+    highest = max(totals) or 1
+    return {
+        "start": days[0],
+        "end": days[-1],
+        "total": sum(totals),
+        "previous": day - timedelta(days=7),
+        "next": min(day + timedelta(days=7), today),
+        "is_current": days[-1] >= today,
+        "days": [
+            {
+                "date": d,
+                "weekday": _WEEKDAYS[d.weekday()],
+                "total": total,
+                "percent": round(total * 100 / highest),
+                "is_future": d > today,
+            }
+            for d, total in zip(days, totals)
+        ],
+    }
+
+
+def _revenue_by_quarter(year, quarter=None):
+    starts = [date(year, month, 1) for month in (1, 4, 7, 10)] + [date(year + 1, 1, 1)]
+    quarters = [quarter] if quarter else [1, 2, 3, 4]
+    return [
+        {"label": f"Quý {q}", "total": _sum_revenue(starts[q - 1], starts[q])}
+        for q in quarters
+    ]
+
+
+def _revenue_by_year(years):
+    return [
+        {
+            "label": f"Năm {y}",
+            "total": _sum_revenue(date(y, 1, 1), date(y + 1, 1, 1)),
+        }
+        for y in years
+    ]
 
 
 class DiseaseForm(forms.ModelForm):
@@ -58,6 +126,7 @@ class MyAdminSite(admin.AdminSite):
     def get_urls(self):
         return [
             path("stats/", self.admin_view(self.stats_view), name="stats"),
+            path("revenue/", self.admin_view(self.revenue_view), name="revenue"),
         ] + super().get_urls()
 
     def get_app_list(self, request, app_label=None):
@@ -73,11 +142,19 @@ class MyAdminSite(admin.AdminSite):
                     "has_module_perms": True,
                     "models": [
                         {
-                            "name": "Thống kê",
+                            "name": "Bệnh nhân",
                             "object_name": "PatientStats",
                             "admin_url": stats_url,
                             "view_only": True,
-                        }
+                        },
+                        {
+                            "name": "Doanh thu",
+                            "object_name": "RevenueStats",
+                            "admin_url": reverse(
+                                "admin:revenue", current_app=self.name
+                            ),
+                            "view_only": True,
+                        },
                     ],
                 }
             )
@@ -111,12 +188,12 @@ class MyAdminSite(admin.AdminSite):
             .values("name", "total")
             .order_by("-total")
         )
-        today = timezone.localdate()
 
+        today = timezone.localdate()
         from_date = get_date(request.GET.get("from_date"), today - timedelta(days=29))
         to_date = get_date(request.GET.get("to_date"), today)
-
         diseases = _count_diseases(from_date, to_date)
+
         context = {
             **self.each_context(request),
             "age_groups": age_groups,
@@ -127,6 +204,37 @@ class MyAdminSite(admin.AdminSite):
             "diseases": diseases,
         }
         return TemplateResponse(request, "admin/stats.html", context)
+
+    def revenue_view(self, request):
+        today = timezone.localdate()
+        year = get_year(request.GET.get("year"), today.year)
+        years = range(2020, today.year + 1)
+        quarter = request.GET.get("quarter")
+        quarter = int(quarter) if quarter in ("1", "2", "3", "4") else None
+        day = get_date(request.GET.get("day"), today)
+        day_revenue = {
+            "weekday": _WEEKDAYS[day.weekday()],
+            "total": _sum_revenue(day, day + timedelta(days=1)),
+            "payments": _paid_revenue(day, day + timedelta(days=1)).count(),
+        }
+        week_revenue = _revenue_by_week(day, today)
+        quater_revenue = _revenue_by_quarter(year, quarter)
+        year_revenue = _revenue_by_year(years)
+        context = {
+            **self.each_context(request),
+            "title": "Báo cáo doanh thu",
+            "year": year,
+            "years": years,
+            "quarter": quarter,
+            "quarters": [1, 2, 3, 4],
+            "today": today,
+            "day": day,
+            "day_revenue": day_revenue,
+            "week_revenue": week_revenue,
+            "quarter_revenue": quater_revenue,
+            "year_revenue": year_revenue,
+        }
+        return TemplateResponse(request, "admin/revenue.html", context=context)
 
 
 admin_site = MyAdminSite()

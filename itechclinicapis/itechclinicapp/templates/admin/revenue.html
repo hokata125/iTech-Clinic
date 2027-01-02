@@ -1,0 +1,145 @@
+{% extends 'admin/base_site.html' %}
+{% load static %}
+
+{% block extrastyle %}
+    {{ block.super }}
+    <link rel="stylesheet" href="{% static 'itechclinicapp/css/revenue.css' %}">
+{% endblock %}
+
+{% block content %}
+    <form method="get" style="width: 940px; max-width: 100%;">
+        <section id="revenue-day">
+            <div>
+                <h2>Doanh thu theo ngày</h2>
+                <p>{{ day_revenue.weekday }}, {{ day|date:"d/m/Y" }}</p>
+                <p class="day-total"><span class="money">{{ day_revenue.total|floatformat:"0u" }}</span> ₫</p>
+                <p class="day-note">
+                    {% if day_revenue.payments %}
+                        {{ day_revenue.payments }} lượt thanh toán{% if day == today %} tính đến lúc này{% endif %}
+                    {% else %}
+                        Chưa có lượt thanh toán nào
+                    {% endif %}
+                </p>
+                <div class="day-picker">
+                    <input type="date" name="day" aria-label="Chọn ngày" min="2020-01-01"
+                           max="{{ today|date:'Y-m-d' }}" value="{{ day|date:'Y-m-d' }}">
+                    <button type="submit" class="button">Xem ngày</button>
+                </div>
+            </div>
+
+            <div>
+                <div class="week-head">
+                    <p>Tuần {{ week_revenue.start|date:"d/m" }} đến {{ week_revenue.end|date:"d/m" }}: <strong><span class="money">{{ week_revenue.total|floatformat:"0u" }}</span> ₫</strong></p>
+                    <nav aria-label="Chuyển tuần">
+                        <a href="{% querystring day=week_revenue.previous %}">Tuần trước</a>
+                        {% if not week_revenue.is_current %}
+                            <a href="{% querystring day=week_revenue.next %}">Tuần sau</a>
+                        {% endif %}
+                    </nav>
+                </div>
+                <ol class="week-days">
+                    {% for d in week_revenue.days %}
+                        <li>
+                            {% if d.is_future %}
+                                <div class="week-day is-future" style="--percent: 0">
+                                    <span class="week-bar"></span>
+                            {% else %}
+                                <a class="week-day" href="{% querystring day=d.date %}" style="--percent: {{ d.percent }}"
+                                   {% if d.date == day %}aria-current="date"{% endif %}>
+                                    <span class="week-bar money">{{ d.total|floatformat:"0u" }}</span>
+                            {% endif %}
+                                <span>{{ d.weekday }}</span>
+                                <span>{{ d.date|date:"d/m" }}</span>
+                            {% if d.is_future %}</div>{% else %}</a>{% endif %}
+                        </li>
+                    {% endfor %}
+                </ol>
+            </div>
+        </section>
+
+        <h2>Doanh thu theo quý</h2>
+        <label for="year">Năm:</label>
+        <select id="year" name="year" onchange="this.form.submit()">
+            {% for y in years %}
+                <option value="{{ y }}" {% if y == year %}selected{% endif %}>{{ y }}</option>
+            {% endfor %}
+        </select>
+        <label for="quarter">Quý:</label>
+        <select id="quarter" name="quarter" onchange="this.form.submit()">
+            <option value="">Cả 4 quý</option>
+            {% for q in quarters %}
+                <option value="{{ q }}" {% if q == quarter %}selected{% endif %}>Quý {{ q }}</option>
+            {% endfor %}
+        </select>
+        <div style="position: relative; height: 350px;">
+            <canvas id="quarter-chart"></canvas>
+        </div>
+
+        <h2>Doanh thu theo năm</h2>
+        <div style="position: relative; height: 350px;">
+            <canvas id="year-chart"></canvas>
+        </div>
+    </form>
+
+    {{ quarter_revenue|json_script:"quarter-data" }}
+    {{ year_revenue|json_script:"year-data" }}
+    <script>
+        // 8300000 -> "8.300.000"
+        const formatNumber = (value) => Number(value).toLocaleString("vi-VN");
+        const formatMoney = (value) => `${formatNumber(value)} ₫`;
+
+        document.querySelectorAll(".money").forEach((el) => {
+            el.textContent = formatNumber(el.textContent);
+        });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2"></script>
+    <script>
+        Chart.register(ChartDataLabels);
+
+        const textColor = getComputedStyle(document.body).color;
+        Chart.defaults.color = textColor;
+
+        const readData = (id) => JSON.parse(document.getElementById(id).textContent);
+
+        const drawRevenue = (canvasId, rows) => new Chart(document.getElementById(canvasId), {
+            type: "bar",
+            data: {
+                labels: rows.map((r) => r.label),
+                datasets: [{
+                    label: "Doanh thu",
+                    data: rows.map((r) => Number(r.total)),
+                    backgroundColor: "#257de0",
+                    maxBarThickness: 130
+                }]
+            },
+            options: {
+                maintainAspectRatio: false,
+                scales: {
+                    x: {grid: {display: false}},
+                    y: {
+                        beginAtZero: true,
+                        grace: "10%",
+                        ticks: {precision: 0, callback: formatMoney},
+                        grid: {color: "rgba(128, 128, 128, 0.2)"}
+                    }
+                },
+                plugins: {
+                    legend: {display: false},
+                    tooltip: {callbacks: {label: (item) => formatMoney(item.raw)}},
+                    datalabels: {
+                        display: "auto",
+                        color: textColor,
+                        anchor: "end",
+                        align: "top",
+                        font: {weight: "bold"},
+                        formatter: (value) => value ? formatMoney(value) : ""
+                    }
+                }
+            }
+        });
+
+        drawRevenue("quarter-chart", readData("quarter-data"));
+        drawRevenue("year-chart", readData("year-data"));
+    </script>
+{% endblock %}
