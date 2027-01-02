@@ -69,6 +69,14 @@ def get_date(value, default):
         return default
 
 
+# Giới hạn tìm kiếm từ năm 2020 đến nay
+def get_year(value, default):
+    try:
+        return min(max(int(value or ""), 2020), timezone.localdate().year)
+    except ValueError:
+        return default
+
+
 chat_client = Stream(
     api_key=settings.STREAM_API_KEY, api_secret=settings.STREAM_API_SECRET
 )
@@ -101,3 +109,7 @@ def get_or_create_chatroom(appointment):
         )
     )
     return channel_id
+
+
+def format_money(value):
+    return f"{value:,.0f}".replace(",", ".")
