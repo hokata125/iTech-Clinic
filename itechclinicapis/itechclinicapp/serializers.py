@@ -525,6 +525,7 @@ class AppointmentSerializer(ModelSerializer):
         ).exists()
         if existed_appointment:
             raise serializers.ValidationError("Đã bị trùng với lịch khám khác")
+
         return super().create(validated_data)
 
 

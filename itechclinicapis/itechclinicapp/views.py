@@ -10,7 +10,7 @@ from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from django_filters.rest_framework import DjangoFilterBackend
-from itechclinicapp import paginators, serializers, utils
+from itechclinicapp import paginators, serializers, utils, emails, tasks
 
 from .models import (
     Appointment,
@@ -276,7 +276,10 @@ class AppointmentViewSet(
     def create(self, request):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        serializer.save(user=request.user)
+        appointment = serializer.save(user=request.user)
+        transaction.on_commit(
+            lambda: tasks.send_created_mail.delay(appointment.id), robust=True
+        )
         return Response(serializer.data, status=status.HTTP_201_CREATED)
 
     @action(
@@ -320,6 +323,11 @@ class AppointmentViewSet(
             raise ValidationError("Chỉ có thể hủy lịch hẹn khi đã đặt lịch")
 
         appointment.refresh_from_db(fields=["status", "updated_at"])
+
+        transaction.on_commit(
+            lambda: tasks.send_canceled_mail.delay(appointment.id), robust=True
+        )
+
         return Response(
             self.get_serializer(appointment).data, status=status.HTTP_200_OK
         )

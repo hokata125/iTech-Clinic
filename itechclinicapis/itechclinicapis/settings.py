@@ -126,6 +126,20 @@ STATIC_URL = "static/"
 
 MAILERS = {
     "default": {
-        "BACKEND": "django.core.mail.backends.console.EmailBackend",
+        "BACKEND": "django.core.mail.backends.smtp.EmailBackend",
+        "OPTIONS": {
+            "host": "smtp.gmail.com",
+            "port": 587,
+            "use_tls": True,
+            "username": os.getenv("EMAIL_USER"),
+            "password": os.getenv("EMAIL_APP_PASSWORD"),
+            "timeout": 10,
+        },
     },
 }
+
+DEFAULT_FROM_EMAIL = f"iTech Clinic <{os.getenv('EMAIL_USER')}>"
+
+CELERY_BROKER_URL = os.getenv("CELERY_BROKER_URL", "redis://localhost:6379/0")
+CELERY_TASK_IGNORE_RESULT = True
+CELERY_TIMEZONE = TIME_ZONE
