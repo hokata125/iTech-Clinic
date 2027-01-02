@@ -11,7 +11,7 @@ from django.utils import timezone
 
 from . import models
 from .models import User, Appointment, Service, Disease, Payment
-from .utils import years_ago, get_date, get_year, format_money
+from .utils import years_ago, get_date, get_year
 
 _WEEKDAYS = [
     "Thứ Hai",
@@ -64,7 +64,7 @@ def _revenue_by_week(day, today):
     return {
         "start": days[0],
         "end": days[-1],
-        "total": format_money(sum(totals)),
+        "total": sum(totals),
         "previous": day - timedelta(days=7),
         "next": min(day + timedelta(days=7), today),
         "is_current": days[-1] >= today,
@@ -72,7 +72,7 @@ def _revenue_by_week(day, today):
             {
                 "date": d,
                 "weekday": _WEEKDAYS[d.weekday()],
-                "total": format_money(total),
+                "total": total,
                 "percent": round(total * 100 / highest),
                 "is_future": d > today,
             }
@@ -212,10 +212,9 @@ class MyAdminSite(admin.AdminSite):
         quarter = request.GET.get("quarter")
         quarter = int(quarter) if quarter in ("1", "2", "3", "4") else None
         day = get_date(request.GET.get("day"), today)
-        last_week = day - timedelta(days=7)
         day_revenue = {
             "weekday": _WEEKDAYS[day.weekday()],
-            "total": format_money(_sum_revenue(day, day + timedelta(days=1))),
+            "total": _sum_revenue(day, day + timedelta(days=1)),
             "payments": _paid_revenue(day, day + timedelta(days=1)).count(),
         }
         week_revenue = _revenue_by_week(day, today)

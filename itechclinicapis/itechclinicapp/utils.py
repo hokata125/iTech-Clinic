@@ -109,7 +109,3 @@ def get_or_create_chatroom(appointment):
         )
     )
     return channel_id
-
-
-def format_money(value):
-    return f"{value:,.0f}".replace(",", ".")

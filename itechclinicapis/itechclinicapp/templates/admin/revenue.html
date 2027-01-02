@@ -12,7 +12,7 @@
             <div>
                 <h2>Doanh thu theo ngày</h2>
                 <p>{{ day_revenue.weekday }}, {{ day|date:"d/m/Y" }}</p>
-                <p class="day-total">{{ day_revenue.total }} ₫</p>
+                <p class="day-total"><span class="money">{{ day_revenue.total|floatformat:"0u" }}</span> ₫</p>
                 <p class="day-note">
                     {% if day_revenue.payments %}
                         {{ day_revenue.payments }} lượt thanh toán{% if day == today %} tính đến lúc này{% endif %}
@@ -29,7 +29,7 @@
 
             <div>
                 <div class="week-head">
-                    <p>Tuần {{ week_revenue.start|date:"d/m" }} đến {{ week_revenue.end|date:"d/m" }}: <strong>{{ week_revenue.total }} ₫</strong></p>
+                    <p>Tuần {{ week_revenue.start|date:"d/m" }} đến {{ week_revenue.end|date:"d/m" }}: <strong><span class="money">{{ week_revenue.total|floatformat:"0u" }}</span> ₫</strong></p>
                     <nav aria-label="Chuyển tuần">
                         <a href="{% querystring day=week_revenue.previous %}">Tuần trước</a>
                         {% if not week_revenue.is_current %}
@@ -46,7 +46,7 @@
                             {% else %}
                                 <a class="week-day" href="{% querystring day=d.date %}" style="--percent: {{ d.percent }}"
                                    {% if d.date == day %}aria-current="date"{% endif %}>
-                                    <span class="week-bar">{{ d.total }}</span>
+                                    <span class="week-bar money">{{ d.total|floatformat:"0u" }}</span>
                             {% endif %}
                                 <span>{{ d.weekday }}</span>
                                 <span>{{ d.date|date:"d/m" }}</span>
@@ -83,6 +83,15 @@
 
     {{ quarter_revenue|json_script:"quarter-data" }}
     {{ year_revenue|json_script:"year-data" }}
+    <script>
+        // 8300000 -> "8.300.000"
+        const formatNumber = (value) => Number(value).toLocaleString("vi-VN");
+        const formatMoney = (value) => `${formatNumber(value)} ₫`;
+
+        document.querySelectorAll(".money").forEach((el) => {
+            el.textContent = formatNumber(el.textContent);
+        });
+    </script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
     <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2"></script>
     <script>
@@ -92,7 +101,6 @@
         Chart.defaults.color = textColor;
 
         const readData = (id) => JSON.parse(document.getElementById(id).textContent);
-        const formatMoney = (value) => `${Number(value).toLocaleString("vi-VN")} ₫`;
 
         const drawRevenue = (canvasId, rows) => new Chart(document.getElementById(canvasId), {
             type: "bar",
