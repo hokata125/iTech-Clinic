@@ -639,6 +639,7 @@ class PrescriptionSerializer(ModelSerializer):
         }
         return data
 
+    @transaction.atomic
     def create(self, validated_data):
         appointment = self.context.get("appointment")
         if appointment.status != Appointment.AppointmentStatus.PENDING:
